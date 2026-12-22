@@ -478,10 +478,12 @@ class PhoneAgentTest {
             says(done)
             assertEquals(RunStatus.DONE, run().status)
             assertTrue(phone.called("skill_run").isEmpty())
-            assertFalse(asked
+            assertFalse(
+                asked
                     .first()
                     .first()
-                    .text.contains("点{{店名}}外卖"))
+                    .text.contains("点{{店名}}外卖"),
+            )
             assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
         }
 
