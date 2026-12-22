@@ -17,7 +17,7 @@ plugins {
 }
 
 detekt {
-    baseline.set(file("$projectDir/config/detekt/baseline.xml"))
+    baseline.set(project.file("${project.projectDir}/config/detekt/baseline.xml"))
 }
 
 /**
