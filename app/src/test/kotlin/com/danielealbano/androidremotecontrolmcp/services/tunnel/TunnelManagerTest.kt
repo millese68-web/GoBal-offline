@@ -11,13 +11,15 @@ class TunnelManagerTest {
     private val manager = TunnelManager()
 
     @Test
-    fun `start never creates an outbound tunnel`() = runTest {
+    fun `start never creates an outbound tunnel`() =
+        runTest {
         manager.start(8080)
         assertEquals(TunnelStatus.Disconnected, manager.tunnelStatus.value)
     }
 
     @Test
-    fun `stop keeps tunnel status disconnected`() = runTest {
+    fun `stop keeps tunnel status disconnected`() =
+        runTest {
         manager.start(8080)
         manager.stop()
         assertEquals(TunnelStatus.Disconnected, manager.tunnelStatus.value)
