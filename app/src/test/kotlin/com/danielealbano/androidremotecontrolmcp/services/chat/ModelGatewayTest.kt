@@ -49,7 +49,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `blank device choice uses embedded llama cpp and never loopback`() = runTest {
+    fun `blank device choice uses embedded llama cpp and never loopback`() =
+        runTest {
         readyLocalModel()
         localReply()
         val result = gateway.chat(turns, ModelChoice.ON_DEVICE)
@@ -61,7 +62,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `cloud model choice is ignored and local model is pinned`() = runTest {
+    fun `cloud model choice is ignored and local model is pinned`() =
+        runTest {
         readyLocalModel()
         localReply("本机")
         val result = gateway.chat(turns, ModelChoice("cloud", "cloud-model"))
@@ -74,7 +76,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `stored local provider metadata cannot redirect requests off device`() = runTest {
+    fun `stored local provider metadata cannot redirect requests off device`() =
+        runTest {
         readyLocalModel()
         localReply("本机")
         val alteredLocal = localProvider.copy(
@@ -94,7 +97,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `unknown provider is forced onto the installed local model`() = runTest {
+    fun `unknown provider is forced onto the installed local model`() =
+        runTest {
         readyLocalModel()
         localReply("本机")
         val result = gateway.chat(turns, ModelChoice("deleted-provider", "missing"))
@@ -104,7 +108,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `missing local model fails closed without loopback or provider network`() = runTest {
+    fun `missing local model fails closed without loopback or provider network`() =
+        runTest {
         val noLocalSettings = mockk<AssistSettingsRepository> {
             every { providers } returns flowOf(listOf(cloud))
         }
@@ -117,7 +122,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `local model startup failure is returned without trying another backend`() = runTest {
+    fun `local model startup failure is returned without trying another backend`() =
+        runTest {
         coEvery { local.wake("glm-edge-4b-chat") } returns "内存不够"
         val result = gateway.chatStream(turns, ModelChoice.ON_DEVICE) {}
         assertFalse(result.ok)
@@ -126,21 +132,24 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `cloud provider listing and probe are blocked without network calls`() = runTest {
+    fun `cloud provider listing and probe are blocked without network calls`() =
+        runTest {
         assertTrue(gateway.listModels(cloud).isFailure)
         assertFalse(gateway.probe(cloud))
         assertTrue(http.calls.isEmpty())
     }
 
     @Test
-    fun `local model listing is read from installed local provider metadata`() = runTest {
+    fun `local model listing is read from installed local provider metadata`() =
+        runTest {
         val models = gateway.listModels(localProvider).getOrThrow()
         assertEquals(listOf(ModelInfo("glm-edge-4b-chat", 3072)), models)
         assertTrue(http.calls.isEmpty())
     }
 
     @Test
-    fun `local probe checks installed files and does not load model`() = runTest {
+    fun `local probe checks installed files and does not load model`() =
+        runTest {
         every { local.installed("glm-edge-4b-chat") } returns true
         assertTrue(gateway.probe(localProvider))
         assertTrue(http.calls.isEmpty())
@@ -148,7 +157,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `local wake failure sends no HTTP request`() = runTest {
+    fun `local wake failure sends no HTTP request`() =
+        runTest {
         coEvery { local.wake(any()) } returns "模型文件不完整"
         val result = gateway.chat(turns, ModelChoice(LocalModels.PROVIDER_ID, "glm-edge-4b-chat"))
         assertFalse(result.ok)
@@ -157,7 +167,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `text only local model drops image payload and fits context window`() = runTest {
+    fun `text only local model drops image payload and fits context window`() =
+        runTest {
         coEvery { local.wake(any()) } returns null
         every { local.spec("glm-edge-4b-chat") } returns LocalModelCatalog.GLM_EDGE_4B
         localReply("好")
@@ -172,7 +183,8 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `streaming local model returns deltas and never uses cloud host`() = runTest {
+    fun `streaming local model returns deltas and never uses cloud host`() =
+        runTest {
         readyLocalModel()
         http.lines = listOf(
             """data: {"choices":[{"delta":{"content":"你"}}]}""",
