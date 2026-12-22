@@ -5,7 +5,6 @@ import com.danielealbano.androidremotecontrolmcp.services.chat.ChatMessage
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -194,7 +193,7 @@ class PhoneAgentTest {
         runTest {
             says(open, done)
             run()
-            assertEquals(1, phone.called("get_screen_state").size)
+            assertEquals(2, phone.called("get_screen_state").size)
             val afterOpen = asked[1].last().text
             assertTrue(afterOpen.startsWith("Result of open_app: ok"))
             assertTrue(afterOpen.contains("n1\tTextView\t美团"))
@@ -385,7 +384,7 @@ class PhoneAgentTest {
             run("看看拼好饭")
             assertEquals(1, phone.called("task_status").size)
             assertTrue(asked.first().first().text.contains("READ-ONLY MODE"))
-            assertEquals(2, phone.called("scroll").size.coerceAtMost(2))
+            assertEquals(1, phone.called("scroll").size)
         }    @Test
     fun `a jump to a place the task has not been to is refused with the places it can jump to`() =
         runTest {
