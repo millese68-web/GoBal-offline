@@ -138,7 +138,7 @@ class PhoneAgentTest {
     @Test
     fun `only read only navigation tools are offered`() {
         val allowed = setOf(
-            "open_app", "shadow_open_app", "scroll", "scroll_to_node", "press_back", "press_home",
+            "open_app", "scroll", "scroll_to_node", "press_back", "press_home",
             "get_screen_state", "list_apps", "task_status", "wait_for_idle", "wait_for_node",
         )
         assertEquals(allowed, PhoneAgent.OFFERED)
