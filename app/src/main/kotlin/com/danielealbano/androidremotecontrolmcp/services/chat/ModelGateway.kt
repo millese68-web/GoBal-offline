@@ -246,7 +246,6 @@ class ModelGateway
             choice: ModelChoice,
             timeoutS: Int = DEFAULT_TIMEOUT_S,
         ): ChatApiResult {
-            if (remote.handles(choice)) return remote.talk(choice, lastSaid(messages), lastPictures(messages)) {}
             val prepared = prepare(choice)
             val provider = prepared.provider
             return when {
@@ -267,7 +266,6 @@ class ModelGateway
             timeoutS: Int = DEFAULT_TIMEOUT_S,
             onDelta: (String) -> Unit,
         ): ChatApiResult {
-            if (remote.handles(choice)) return remote.talk(choice, lastSaid(messages), lastPictures(messages), onDelta)
             val prepared = prepare(choice)
             val provider = prepared.provider
             return when {
@@ -349,52 +347,18 @@ class ModelGateway
          * first, so a success here always means the key works.
          */
         suspend fun listModels(provider: ModelProvider): Result<List<ModelInfo>> =
-            runCatching {
-                val headers = ProviderRequests.headers(provider.kind, provider.apiKey)
-                val keyOnly = ProviderPresets.byHost(provider.baseUrl)?.keyCheckUrl?.takeIf { it.isNotBlank() }
-                keyOnly?.let { url ->
-                    val reply = http.get(url, headers, LIST_TIMEOUT_MS)
-                    // 404 / 405: the key-only endpoint is gone; the listing below still has to work.
-                    val judged = reply.code in OK_RANGE || reply.code in NO_SUCH_ENDPOINT
-                    check(judged) { "HTTP ${reply.code}: ${reply.body.take(ERROR_PREVIEW)}" }
-                }
-                val url = ProviderRequests.modelsUrl(provider.kind, provider.baseUrl)
-                val reply = http.get(url, headers, LIST_TIMEOUT_MS)
-                check(reply.code in OK_RANGE) { "HTTP ${reply.code}: ${reply.body.take(ERROR_PREVIEW)}" }
-                ModelCatalog.chatOnly(ModelCatalog.parse(reply.body), provider.kind)
+            if (!LocalModels.isLocal(provider)) {
+                Result.failure(IllegalStateException(OFFLINE_ONLY))
+            } else {
+                Result.success(provider.models.map { ModelInfo(it, provider.modelContexts[it]) })
             }
 
         /**
          * Whether the provider answers with this key. `GET …/models` is the cheap check; services
          * without that endpoint (404 / 405) get a one-word chat instead, so a working key still counts.
          */
-        suspend fun probe(provider: ModelProvider): Boolean {
-            // The embedded model counts as there when installed; probing must not load gigabytes.
-            if (LocalModels.isLocal(provider)) return provider.models.any { local.installed(it) }
-            val headers = ProviderRequests.headers(provider.kind, provider.apiKey)
-            // A public model list would answer any key; use the service's key-only endpoint instead.
-            val keyOnly = ProviderPresets.byHost(provider.baseUrl)?.keyCheckUrl?.takeIf { it.isNotBlank() }
-            val url = keyOnly ?: ProviderRequests.modelsUrl(provider.kind, provider.baseUrl)
-            val listing = runCatching { http.get(url, headers, LIST_TIMEOUT_MS) }.getOrNull()
-            return when {
-                listing == null -> {
-                    false
-                }
-
-                listing.code in OK_RANGE -> {
-                    true
-                }
-
-                listing.code !in NO_SUCH_ENDPOINT -> {
-                    false
-                }
-
-                else -> {
-                    val ping = listOf(ChatMessage("user", PING_TEXT))
-                    viaProvider(provider, provider.models.firstOrNull().orEmpty(), ping, PING_TIMEOUT_S).ok
-                }
-            }
-        }
+        suspend fun probe(provider: ModelProvider): Boolean =
+            LocalModels.isLocal(provider) && provider.models.any { local.installed(it) }
 
         /**
          * The provider [choice] names (null for the phone's own path), after waking the embedded
@@ -402,23 +366,32 @@ class ModelGateway
          * conversation to it: the embedded models have small windows and some cannot see pictures
          * (a picture's OCR text is already in the message, so dropping the image loses little).
          */
+        /**
+         * Resolves every conversation to the embedded llama.cpp provider. A cloud/remote choice
+         * is deliberately ignored; missing or unavailable local models fail closed.
+         */
         private suspend fun prepare(choice: ModelChoice): Prepared {
-            val providers = settings.providers.first()
-            val provider = if (choice.onDevice) null else providers.firstOrNull { it.id == choice.providerId }
-            val onPhone = provider?.takeIf { LocalModels.isLocal(it) }
-            val model = onPhone?.let { choice.model.ifBlank { it.models.firstOrNull().orEmpty() } }
-            val notReady = model?.let { local.wake(it) }
-            val spec = model?.takeIf { notReady == null }?.let { local.spec(it) }
-            // The whole history is stored; what is sent is cut to the model's window, oldest turns first.
-            val named = choice.model.ifBlank { provider?.models?.firstOrNull().orEmpty() }
-            val window = spec?.contextSize ?: ContextBudget.window(provider, named)
+            val provider = settings.providers.first().firstOrNull { LocalModels.isLocal(it) }
+            val identity: (List<ChatMessage>) -> List<ChatMessage> = { it }
+            if (provider == null) return Prepared(null, LOCAL_MODEL_MISSING, identity)
+
+            val model = if (LocalModels.isLocal(choice.providerId) && choice.model.isNotBlank()) {
+                choice.model
+            } else {
+                provider.models.firstOrNull().orEmpty()
+            }
+            if (model.isBlank()) return Prepared(provider, LOCAL_MODEL_MISSING, identity)
+            if (model !in provider.models) return Prepared(provider, LOCAL_MODEL_NOT_INSTALLED, identity)
+
+            val notReady = local.wake(model)
+            val spec = model.takeIf { notReady == null }?.let { local.spec(it) }
+            val window = spec?.contextSize ?: provider.modelContexts[model] ?: ContextBudget.window(provider, model)
             val blind = spec != null && spec.mmproj == null
             val shape: (List<ChatMessage>) -> List<ChatMessage> = { messages ->
                 val seen = if (blind) messages.map { it.copy(images = emptyList()) } else messages
                 ContextBudget.fit(seen, window)
             }
-            val timeout: (Int) -> Int = if (onPhone == null) { s -> s } else { s -> maxOf(s, LOCAL_TIMEOUT_S) }
-            return Prepared(provider, notReady, shape, timeout)
+            return Prepared(provider, notReady, shape) { seconds -> maxOf(seconds, LOCAL_TIMEOUT_S) }
         }
 
         private fun viaProvider(
@@ -483,8 +456,9 @@ class ModelGateway
             const val MS_PER_S = 1000
             const val LIST_TIMEOUT_MS = 20_000
             const val ERROR_PREVIEW = 200
-            const val PING_TEXT = "hi"
-            const val PING_TIMEOUT_S = 20
+            const val LOCAL_MODEL_MISSING = "没有可用的本机模型。请先下载并安装 GGUF 模型。"
+            const val LOCAL_MODEL_NOT_INSTALLED = "所选本机模型不可用，请在本机模型设置中重新安装。"
+            const val OFFLINE_ONLY = "GoBal Offline 仅允许使用本机模型，不支持云端服务商。"
             val OK_RANGE = 200..299
             val NO_SUCH_ENDPOINT = setOf(404, 405)
         }
