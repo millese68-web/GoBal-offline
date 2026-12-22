@@ -208,9 +208,12 @@ class PhoneAgentTest {
             run()
             val last = asked.last()
             val observations = last.filter { it.role == "user" }.drop(1)
-            assertTrue(observations.first().text.contains("(an earlier screen, omitted)"))
-            assertFalse(observations.first().text.contains("TextView"))
-            assertTrue(observations.last().text.contains("TextView"))
+            assertTrue(observations.first().text
+                    .contains("(an earlier screen, omitted)"))
+            assertFalse(observations.first().text
+                    .contains("TextView"))
+            assertTrue(observations.last().text
+                    .contains("TextView"))
         }
 
     @Test
@@ -325,7 +328,8 @@ class PhoneAgentTest {
             val outcome = run("看看今天的拼好饭")
             assertEquals(RunStatus.FAILED, outcome.status)
             assertEquals(PhoneAgent.MAX_STEPS + 3 * 12, asked.size)
-            assertTrue(asked[1].last().text.contains("Plan saved"))
+            assertTrue(asked[1].last().text
+                    .contains("Plan saved"))
             val board = asked[2].last().text
             assertTrue(board.contains("[now] 1. 打开美团，看到首页"))
             assertTrue(board.contains("[todo] 2. 进入拼好饭，看到商品列表"))
@@ -407,7 +411,8 @@ class PhoneAgentTest {
                 asked
                     .first()
                     .first()
-                    .text.contains("READ-ONLY MODE"),
+                    .text
+                    .contains("READ-ONLY MODE"),
             )
             assertEquals(1, phone.called("scroll").size)
         }
@@ -451,7 +456,8 @@ class PhoneAgentTest {
             says(open, done)
             events.notes += "要少冰"
             run()
-            assertTrue(asked.first()[1].text.contains("The user adds: 要少冰"))
+            assertTrue(asked.first()[1].text
+                    .contains("The user adds: 要少冰"))
             assertTrue(events.notes.isEmpty())
         }
 
@@ -466,7 +472,8 @@ class PhoneAgentTest {
                 asked
                     .last()
                     .last()
-                    .text.contains("scroll failed"),
+                    .text
+                    .contains("scroll failed"),
             )
         }
 
@@ -494,7 +501,8 @@ class PhoneAgentTest {
                 asked
                     .first()
                     .first()
-                    .text.contains("点{{店名}}外卖"),
+                    .text
+                    .contains("点{{店名}}外卖"),
             )
             assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
         }
@@ -550,7 +558,9 @@ class PhoneAgentTest {
             assertEquals(RunStatus.DONE, run().status)
             assertTrue(phone.called("click_node").isEmpty())
             assertTrue(phone.called("type_append_text").isEmpty())
-            assertTrue(asked.any { it.last().text.contains("no tool named click_node") })
-            assertTrue(asked.any { it.last().text.contains("no tool named type_append_text") })
+            assertTrue(asked.any { it.last().text
+                    .contains("no tool named click_node") })
+            assertTrue(asked.any { it.last().text
+                    .contains("no tool named type_append_text") })
         }
 }
