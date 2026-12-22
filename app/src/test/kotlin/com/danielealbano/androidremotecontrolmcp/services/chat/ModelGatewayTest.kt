@@ -74,7 +74,7 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `unknown provider cannot trigger loopback fallback`() = runTest {
+    fun `unknown provider is forced onto the installed local model`() = runTest {
         readyLocalModel()
         localReply("本机")
         val result = gateway.chat(turns, ModelChoice("deleted-provider", "missing"))
