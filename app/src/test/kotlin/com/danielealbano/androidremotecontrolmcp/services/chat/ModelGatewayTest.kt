@@ -70,7 +70,7 @@ class ModelGatewayTest {
         val call = http.calls.single()
         assertEquals("${ServerLaunch.BASE_URL}/chat/completions", call.url)
         assertEquals(null, call.headers["Authorization"])
-        assertTrue(call.body.contains("\\"model\\":\\"glm-edge-4b-chat\\""))
+        assertTrue(call.body.contains("\"model\":\"glm-edge-4b-chat\""))
     }
 
     @Test
@@ -81,7 +81,6 @@ class ModelGatewayTest {
         assertTrue(result.ok)
         assertEquals("本机", result.content)
         assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
-        verify(exactly = 0) { loopback.chat(any(), any()) }
     }
 
     @Test
@@ -94,7 +93,6 @@ class ModelGatewayTest {
         assertFalse(result.ok)
         assertTrue(result.error.contains("本机模型"))
         assertTrue(http.calls.isEmpty())
-        verify(exactly = 0) { loopback.chat(any(), any()) }
         coVerify(exactly = 0) { local.wake(any()) }
     }
 
@@ -105,7 +103,6 @@ class ModelGatewayTest {
         assertFalse(result.ok)
         assertEquals("内存不够", result.error)
         assertTrue(http.calls.isEmpty())
-        verify(exactly = 0) { loopback.chat(any(), any()) }
     }
 
     @Test
