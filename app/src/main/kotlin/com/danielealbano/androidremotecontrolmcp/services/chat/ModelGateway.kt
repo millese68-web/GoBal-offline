@@ -347,11 +347,11 @@ class ModelGateway
         ): Boolean =
             LocalModels.isLocal(provider) && provider.models.any { local.installed(it) }
 
+        // Guard clauses keep missing/unavailable local-model states explicit and fail closed.
         /**
          * Resolves every conversation to the embedded llama.cpp provider. A cloud/remote choice
          * is deliberately ignored; missing or unavailable local models fail closed.
          */
-        // Guard clauses keep missing/unavailable local-model states explicit and fail closed.
         @Suppress("ReturnCount")
         private suspend fun prepare(choice: ModelChoice): Prepared {
             val provider = settings.providers.first().firstOrNull { LocalModels.isLocal(it) }

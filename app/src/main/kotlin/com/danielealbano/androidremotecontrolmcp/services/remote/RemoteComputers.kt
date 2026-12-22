@@ -210,8 +210,8 @@ class RemoteComputers
             disconnect(id)
         }
 
-        /** Remote computer sessions are disabled in this offline-only build. */
         // Keep the API shape for callers; returning no session is the deliberate offline policy.
+        /** Remote computer sessions are disabled in this offline-only build. */
         @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant")
         fun session(id: String): AgentSession? = null
 
