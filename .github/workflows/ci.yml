@@ -56,7 +56,7 @@ jobs:
           JAVA_17_HOME: ${{ env.JAVA_HOME }}
 
       - name: Format Kotlin sources and verify formatting
-        run: ./gradlew ktlintFormat ktlintCheck
+        run: ./gradlew ktlintFormat && ./gradlew ktlintCheck
 
       - name: Run detekt
         run: ./gradlew detekt
