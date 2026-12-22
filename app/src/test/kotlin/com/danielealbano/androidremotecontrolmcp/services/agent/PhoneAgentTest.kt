@@ -209,11 +209,11 @@ class PhoneAgentTest {
             val last = asked.last()
             val observations = last.filter { it.role == "user" }.drop(1)
             assertTrue(observations.first().text
-                    .contains("(an earlier screen, omitted)"))
+                .contains("(an earlier screen, omitted)"))
             assertFalse(observations.first().text
-                    .contains("TextView"))
+                .contains("TextView"))
             assertTrue(observations.last().text
-                    .contains("TextView"))
+                .contains("TextView"))
         }
 
     @Test
@@ -329,7 +329,7 @@ class PhoneAgentTest {
             assertEquals(RunStatus.FAILED, outcome.status)
             assertEquals(PhoneAgent.MAX_STEPS + 3 * 12, asked.size)
             assertTrue(asked[1].last().text
-                    .contains("Plan saved"))
+                .contains("Plan saved"))
             val board = asked[2].last().text
             assertTrue(board.contains("[now] 1. 打开美团，看到首页"))
             assertTrue(board.contains("[todo] 2. 进入拼好饭，看到商品列表"))
@@ -457,7 +457,7 @@ class PhoneAgentTest {
             events.notes += "要少冰"
             run()
             assertTrue(asked.first()[1].text
-                    .contains("The user adds: 要少冰"))
+                .contains("The user adds: 要少冰"))
             assertTrue(events.notes.isEmpty())
         }
 
@@ -558,9 +558,11 @@ class PhoneAgentTest {
             assertEquals(RunStatus.DONE, run().status)
             assertTrue(phone.called("click_node").isEmpty())
             assertTrue(phone.called("type_append_text").isEmpty())
-            assertTrue(asked.any { it.last().text
-                    .contains("no tool named click_node") })
-            assertTrue(asked.any { it.last().text
-                    .contains("no tool named type_append_text") })
+            assertTrue(asked.any {
+                it.last().text.contains("no tool named click_node")
+            })
+            assertTrue(asked.any {
+                it.last().text.contains("no tool named type_append_text")
+            })
         }
 }
