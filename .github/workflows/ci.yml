@@ -40,25 +40,17 @@ jobs:
       - name: Download pinned speech runtime
         run: python3 scripts/fetch_sherpa_onnx.py
 
-      - name: Build ngrok-java JAR (required for Gradle classpath)
-        run: |
-          cd vendor/ngrok-java
-          mvn package -pl ngrok-java -DskipTests --global-toolchains toolchains.xml -q
-        env:
-          JAVA_11_HOME: ${{ env.JAVA_HOME }}
-          JAVA_17_HOME: ${{ env.JAVA_HOME }}
-
       - name: Generate baseline from base branch
         run: ./gradlew detektBaseline --no-build-cache --rerun-tasks
 
       - name: Verify baseline was generated
-        run: test -s app/config/detekt/baseline.xml
+        run: test -s app/detekt-baseline.xml
 
       - name: Upload base-branch Detekt baseline
         uses: actions/upload-artifact@v7
         with:
           name: detekt-main-baseline
-          path: app/config/detekt/baseline.xml
+          path: app/detekt-baseline.xml
           if-no-files-found: error
           retention-days: 1
 
@@ -110,6 +102,9 @@ jobs:
           name: detekt-main-baseline
           path: app/config/detekt
 
+      - name: Normalize downloaded baseline path
+        run: mv app/config/detekt/detekt-baseline.xml app/config/detekt/baseline.xml
+
       - name: Verify Kotlin formatting
         run: ./gradlew ktlintCheck
 
@@ -129,12 +124,6 @@ jobs:
           # Full history + tags: build.gradle.kts derives versionName/versionCode from
           # git and fails configuration without them (no hardcoded fallback).
           fetch-depth: 0
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          java-version: '17'
-          distribution: 'temurin'
 
       - name: Cache ngrok-java host native build
         id: cache-ngrok-host
@@ -302,7 +291,6 @@ jobs:
           echo "Checking for platform-tools..."
           ls -la "$ANDROID_HOME/platform-tools/adb" 2>/dev/null || echo "adb not found at $ANDROID_HOME/platform-tools/"
           ls "$ANDROID_HOME/" 2>/dev/null || echo "ANDROID_HOME directory not found"
-          # Install platform-tools if not present
           if [ ! -f "$ANDROID_HOME/platform-tools/adb" ]; then
             echo "Installing platform-tools via sdkmanager..."
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" 2>/dev/null || \
@@ -314,18 +302,14 @@ jobs:
 
       - name: Set up redroid kernel modules
         run: |
-          # Install kernel module package (binder_linux is in linux-modules-extra)
           sudo apt-get update -qq
           sudo apt-get install -y -qq linux-modules-extra-$(uname -r)
-          # Load required kernel modules
           sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
           sudo modprobe fuse
-          # Mount binderfs if not already mounted
           if ! mountpoint -q /dev/binderfs; then
             sudo mkdir -p /dev/binderfs
             sudo mount -t binder binder /dev/binderfs
           fi
-          # Verify
           ls -la /dev/binderfs/
           lsmod | grep -E 'binder_linux|fuse'
 
@@ -335,7 +319,6 @@ jobs:
           sudo systemctl enable --now podman.socket
           sudo chmod 755 /run/podman
           sudo chmod 666 /run/podman/podman.sock
-          # Verify socket is accessible
           curl -s --unix-socket /run/podman/podman.sock http://localhost/_ping
 
       - name: Pre-pull redroid image
@@ -438,7 +421,8 @@ jobs:
       - name: Cache DB-IP source CSV
         uses: actions/cache@v6
         with:
-          path: .dbip-cache
+          path: |
+            .dbip-cache
           key: dbip-csv-${{ steps.dbip-month.outputs.month }}
 
       - name: Build debug APKs (gms + foss)
