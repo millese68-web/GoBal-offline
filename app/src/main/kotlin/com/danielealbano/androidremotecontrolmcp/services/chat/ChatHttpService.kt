@@ -21,23 +21,17 @@ class ChatHttpService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        ensureChannel()
-        startForeground(NOTIF_ID, buildNotification())
-        try {
-            val s = ChatHttpServer(ChatHttpServer.PORT)
-            s.start()
-            server = s
-            Log.i(TAG, "Chat HTTP started on http://127.0.0.1:${ChatHttpServer.PORT}/")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to start chat HTTP", e)
-        }
     }
 
     override fun onStartCommand(
         intent: Intent?,
         flags: Int,
         startId: Int,
-    ): Int = START_STICKY
+    ): Int {
+        // The root-helper HTTP bridge is not part of the offline-only agent architecture.
+        stopSelf(startId)
+        return START_NOT_STICKY
+    }
 
     override fun onDestroy() {
         try {
