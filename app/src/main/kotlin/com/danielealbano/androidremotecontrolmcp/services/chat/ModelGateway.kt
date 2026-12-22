@@ -3,9 +3,11 @@ package com.danielealbano.androidremotecontrolmcp.services.chat
 import android.util.Base64
 import com.danielealbano.androidremotecontrolmcp.data.model.ModelChoice
 import com.danielealbano.androidremotecontrolmcp.data.model.ModelProvider
+import com.danielealbano.androidremotecontrolmcp.data.model.ProviderKind
 import com.danielealbano.androidremotecontrolmcp.data.repository.AssistSettingsRepository
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModelGate
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModels
+import com.danielealbano.androidremotecontrolmcp.services.localmodel.ServerLaunch
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -351,7 +353,7 @@ class ModelGateway
                 val seen = if (blind) messages.map { it.copy(images = emptyList()) } else messages
                 ContextBudget.fit(seen, window)
             }
-            return Prepared(provider.copy(models = listOf(model)), notReady, shape) { seconds -> maxOf(seconds, LOCAL_TIMEOUT_S) }
+            return Prepared(provider.copy(kind = ProviderKind.OPENAI, baseUrl = ServerLaunch.BASE_URL, apiKey = "", models = listOf(model)), notReady, shape) { seconds -> maxOf(seconds, LOCAL_TIMEOUT_S) }
         }
 
         private fun viaProvider(
