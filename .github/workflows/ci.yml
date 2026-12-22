@@ -56,6 +56,7 @@ jobs:
           JAVA_11_HOME: ${{ env.JAVA_HOME }}
           JAVA_17_HOME: ${{ env.JAVA_HOME }}
 
+      # Run formatting and verification in separate Gradle invocations to enforce ordering.
       - name: Format Kotlin sources and verify formatting
         run: ./gradlew ktlintFormat && ./gradlew ktlintCheck
 
