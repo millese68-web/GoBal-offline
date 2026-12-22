@@ -127,9 +127,8 @@ class McpServerService : Service() {
         return START_NOT_STICKY
     }
 
-    @Suppress("TooGenericExceptionCaught", "LongMethod")
-    // Retained but unreachable: starting any inbound MCP server is disabled in this profile.
-    @Suppress("UnusedPrivateMember")
+    // Retained but unreachable: inbound MCP server startup is disabled in this profile.
+    @Suppress("TooGenericExceptionCaught", "LongMethod", "UnusedPrivateMember")
     private suspend fun startServer() {
         try {
             updateStatus(ServerStatus.Starting)

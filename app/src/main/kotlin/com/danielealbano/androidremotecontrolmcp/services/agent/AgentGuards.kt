@@ -78,6 +78,7 @@ internal class Guards(
     private val events: AgentEvents,
 ) {
     /** Why [move] must not be made on [screen], or null. */
+    @Suppress("CyclomaticComplexMethod")
     suspend fun before(
         move: AgentMove.Call,
         screen: ScreenText,
