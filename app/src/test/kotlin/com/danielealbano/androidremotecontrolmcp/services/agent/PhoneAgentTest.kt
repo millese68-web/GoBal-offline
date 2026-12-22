@@ -188,7 +188,9 @@ class PhoneAgentTest {
             assertEquals(1, phone.called("scroll").size)
             assertEquals("", events.archivedAs)
             assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
-        }    @Test
+        }
+
+    @Test
     fun `the screen is read again after anything that changes it, so the model need not ask`() =
         runTest {
             says(open, done)
@@ -209,7 +211,9 @@ class PhoneAgentTest {
             assertTrue(observations.first().text.contains("(an earlier screen, omitted)"))
             assertFalse(observations.first().text.contains("TextView"))
             assertTrue(observations.last().text.contains("TextView"))
-        }    @Test
+        }
+
+    @Test
     fun `destructive and interactive tools are not on offer`() {
         val forbidden = setOf(
             "click_node", "tap_node", "long_click_node", "tap_text", "type_append_text",
@@ -219,7 +223,9 @@ class PhoneAgentTest {
         assertTrue(forbidden.intersect(PhoneAgent.OFFERED).isEmpty())
         assertTrue("scroll" in PhoneAgent.OFFERED)
         assertTrue("get_screen_state" in PhoneAgent.OFFERED)
-    }    @Test
+    }
+
+    @Test
     fun `an app the user does not allow is not opened and the task stops`() =
         runTest {
             allowApps = false
@@ -238,7 +244,9 @@ class PhoneAgentTest {
             val outcome = run()
             assertEquals(RunStatus.HANDED_OVER, outcome.status)
             assertTrue(phone.called("scroll").isEmpty())
-        }    @Test
+        }
+
+    @Test
     fun `the model can hand over or give up itself`() =
         runTest {
             says("""{"action":"hand_over","args":{"reason":"需要登录"}}""")
@@ -383,9 +391,14 @@ class PhoneAgentTest {
             )
             run("看看拼好饭")
             assertEquals(1, phone.called("task_status").size)
-            assertTrue(asked.first().first().text.contains("READ-ONLY MODE"))
+            assertTrue(asked
+                    .first()
+                    .first()
+                    .text.contains("READ-ONLY MODE"))
             assertEquals(1, phone.called("scroll").size)
-        }    @Test
+        }
+
+    @Test
     fun `a jump to a place the task has not been to is refused with the places it can jump to`() =
         runTest {
             says("""{"at":"拼好饭","action":"goto","args":{"at":"拼好饭 > 汉堡披萨"}}""", done)
@@ -416,7 +429,9 @@ class PhoneAgentTest {
             run()
             val said = asked.flatMap { messages -> messages.map { it.text } }
             assertTrue(said.any { it.contains("Harness: " + Planner.CIRCLING) })
-        }    @Test
+        }
+
+    @Test
     fun `what the user adds while it runs reaches the model at the next step`() =
         runTest {
             says(open, done)
@@ -433,8 +448,13 @@ class PhoneAgentTest {
             says("""{"action":"scroll","args":{"direction":"down"}}""", done)
             run()
             assertFalse(events.steps.single().ok)
-            assertTrue(asked.last().last().text.contains("scroll failed"))
-        }    @Test
+            assertTrue(asked
+                    .last()
+                    .last()
+                    .text.contains("scroll failed"))
+        }
+
+    @Test
     fun `an app the task wanders into without being allowed stops before scrolling it`() =
         runTest {
             denied += "com.eg.pay"
@@ -444,7 +464,9 @@ class PhoneAgentTest {
             assertEquals(RunStatus.STOPPED, outcome.status)
             assertTrue(outcome.result.contains("com.eg.pay"))
             assertTrue(phone.called("scroll").isEmpty())
-        }    @Test
+        }
+
+    @Test
     fun `saved skills are not replayed and do not appear in the model prompt`() =
         runTest {
             phone.skillRun = "status: done"
@@ -452,9 +474,14 @@ class PhoneAgentTest {
             says(done)
             assertEquals(RunStatus.DONE, run().status)
             assertTrue(phone.called("skill_run").isEmpty())
-            assertFalse(asked.first().first().text.contains("点{{店名}}外卖"))
+            assertFalse(asked
+                    .first()
+                    .first()
+                    .text.contains("点{{店名}}外卖"))
             assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
-        }    @Test
+        }
+
+    @Test
     fun `what a service says in its error is not kept, only what went wrong`() =
         runTest {
             replies += ChatApiResult(ok = false, error = "HTTP 401: Incorrect API key provided: sk-ab****wxyz")
