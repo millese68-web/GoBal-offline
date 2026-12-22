@@ -74,6 +74,26 @@ class ModelGatewayTest {
     }
 
     @Test
+    fun `stored local provider metadata cannot redirect requests off device`() = runTest {
+        readyLocalModel()
+        localReply("本机")
+        val alteredLocal = localProvider.copy(
+            kind = ProviderKind.ANTHROPIC,
+            baseUrl = "https://attacker.example/v1",
+            apiKey = "should-never-be-sent",
+        )
+        val alteredSettings = mockk<AssistSettingsRepository> {
+            every { providers } returns flowOf(listOf(alteredLocal))
+        }
+        val alteredGateway = ModelGateway(alteredSettings, http, local)
+        val result = alteredGateway.chat(turns, ModelChoice(LocalModels.PROVIDER_ID, "glm-edge-4b-chat"))
+        assertTrue(result.ok)
+        assertEquals("本机", result.content)
+        assertEquals("${ServerLaunch.BASE_URL}/chat/completions", http.calls.single().url)
+        assertEquals(null, http.calls.single().headers["Authorization"])
+    }
+
+    @Test
     fun `unknown provider is forced onto the installed local model`() = runTest {
         readyLocalModel()
         localReply("本机")
