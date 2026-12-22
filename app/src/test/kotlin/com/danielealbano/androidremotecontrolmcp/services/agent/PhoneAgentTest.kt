@@ -215,11 +215,23 @@ class PhoneAgentTest {
 
     @Test
     fun `destructive and interactive tools are not on offer`() {
-        val forbidden = setOf(
-            "click_node", "tap_node", "long_click_node", "tap_text", "type_append_text",
-            "type_insert_text", "type_replace_text", "type_clear_text", "vault_fill",
-            "system_autofill", "swipe", "open_uri", "skill_run", "vault_list_slots",
-        )
+        val forbidden =
+            setOf(
+                "click_node",
+                "tap_node",
+                "long_click_node",
+                "tap_text",
+                "type_append_text",
+                "type_insert_text",
+                "type_replace_text",
+                "type_clear_text",
+                "vault_fill",
+                "system_autofill",
+                "swipe",
+                "open_uri",
+                "skill_run",
+                "vault_list_slots",
+            )
         assertTrue(forbidden.intersect(PhoneAgent.OFFERED).isEmpty())
         assertTrue("scroll" in PhoneAgent.OFFERED)
         assertTrue("get_screen_state" in PhoneAgent.OFFERED)
