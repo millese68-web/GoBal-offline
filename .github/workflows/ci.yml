@@ -1,5 +1,5 @@
 name: CI
-# Detekt baseline is generated from the current base branch for each run.
+# Detekt 1.23.8 baseline is generated from the current base branch for each run.
 
 on:
   workflow_dispatch:
