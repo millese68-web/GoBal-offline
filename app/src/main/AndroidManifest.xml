@@ -2,34 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Network -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-    <!-- Foreground services -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-
-
-    <!-- Held for seconds at a time, while a heartbeat is sent or a message is taken in -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-
-
-    <!-- Notifications (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- App Management -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
-
-
-
-
-
-
-
-<application
+    <application
         android:name=".McpApplication"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -39,9 +21,6 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.AndroidRemoteControlMcp"
         tools:targetApi="34">
-
-             (settings global power_button_long_press=5), not the old Magisk
-
 
         <activity
             android:name=".ui.MainActivity"
@@ -92,7 +71,6 @@
                 android:value="Disabled network MCP service in offline-only build" />
         </service>
 
-        <!-- Embedded llama.cpp model server: keeps the app alive while the model runs -->
         <service
             android:name=".services.localmodel.LocalModelService"
             android:exported="false"
@@ -102,22 +80,19 @@
                 android:value="On-device language model server for the assistant" />
         </service>
 
-        <!-- In-app phone agent: keeps the app alive while a task runs and shows its progress -->
         <service
             android:name=".services.agent.AgentService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Assistant operating apps on the user's behalf, with progress and a stop button" />
+                android:value="Read-only assistant operating apps with progress and a stop button" />
         </service>
 
         <receiver
             android:name=".services.agent.AgentActionReceiver"
             android:exported="false" />
 
-
-        <!-- Accessibility Service -->
         <service
             android:name=".services.accessibility.McpAccessibilityService"
             android:exported="false"
@@ -129,18 +104,6 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
-
-
-
-
-
-
-
-
-
-
-
-
 
         <activity
             android:name=".ui.ApprovalActivity"
@@ -165,5 +128,4 @@
             android:label="@string/vault_approval_title" />
 
     </application>
-
 </manifest>
