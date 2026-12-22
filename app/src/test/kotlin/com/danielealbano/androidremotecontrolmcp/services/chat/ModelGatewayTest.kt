@@ -90,14 +90,14 @@ class ModelGatewayTest {
             localReply("本机")
             val alteredLocal =
                 localProvider.copy(
-                kind = ProviderKind.ANTHROPIC,
-                baseUrl = "https://attacker.example/v1",
-                apiKey = "should-never-be-sent",
-            )
+                    kind = ProviderKind.ANTHROPIC,
+                    baseUrl = "https://attacker.example/v1",
+                    apiKey = "should-never-be-sent",
+                )
             val alteredSettings =
                 mockk<AssistSettingsRepository> {
-                every { providers } returns flowOf(listOf(alteredLocal))
-            }
+                    every { providers } returns flowOf(listOf(alteredLocal))
+                }
             val alteredGateway = ModelGateway(alteredSettings, http, local)
             val result = alteredGateway.chat(turns, ModelChoice(LocalModels.PROVIDER_ID, "glm-edge-4b-chat"))
             assertTrue(result.ok)
@@ -125,8 +125,8 @@ class ModelGatewayTest {
         runTest {
             val noLocalSettings =
                 mockk<AssistSettingsRepository> {
-                every { providers } returns flowOf(listOf(cloud))
-            }
+                    every { providers } returns flowOf(listOf(cloud))
+                }
             val noLocalGateway = ModelGateway(noLocalSettings, http, local)
             val result = noLocalGateway.chat(turns, ModelChoice("cloud", "cloud-model"))
             assertFalse(result.ok)
