@@ -11,12 +11,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
-    <!-- Boot receiver -->
 
     <!-- Held for seconds at a time, while a heartbeat is sent or a message is taken in -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- Lets the app ask (the user decides) to be left alone by battery optimisation -->
 
     <!-- Notifications (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -24,22 +22,12 @@
     <!-- App Management -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
-    <!-- Camera -->
-    <!-- Chromium WebView getUserMedia requires both RECORD_AUDIO and MODIFY_AUDIO_SETTINGS -->
 
-    <!-- Location (background-location is geofence-only → declared in the gms flavor manifest) -->
 
-    <!-- WiFi (Event Channel) -->
 
-    <!-- Bluetooth (Event Channel) -->
 
-    <!-- Foreground service type for Event Channel (location for geofence/WiFi) -->
 
-    <!-- Media read access (optional — enables "all files" mode for built-in storage locations) -->
-        <!-- 解锁态把唤醒辉光挂成穿透式悬浮窗，触摸才能落到下层应用。
-         用户未授予时自动回退到 Activity（见 VoiceWakeActivity.shouldDelegateToOverlay）。 -->
 
-    <!-- Verification-code autofill: read incoming SMS codes (optional; notifications are the fallback) -->
 
 <application
         android:name=".McpApplication"
@@ -52,11 +40,7 @@
         android:theme="@style/Theme.AndroidRemoteControlMcp"
         tools:targetApi="34">
 
-        <!-- Main Activity -->
-        <!-- Long-press POWER overlay. Reached via the ASSISTANT role
              (settings global power_button_long_press=5), not the old Magisk
-             getevent watcher: forcing power_button_long_press=0 left POWER
-             without a SingleKey rule, which killed wake-from-doze. Must stay exported. -->
 
 
         <activity
@@ -71,7 +55,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Share Target (receives content shared INTO the app via the Android share sheet) -->
         <activity
             android:name=".ui.ShareReceiverActivity"
             android:exported="true"
@@ -90,7 +73,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Lets other apps open or receive chat attachments (files/attachments) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
@@ -101,14 +83,13 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- MCP Server Foreground Service -->
         <service
             android:name=".services.mcp.McpServerService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="MCP server providing remote device control" />
+                android:value="Disabled network MCP service in offline-only build" />
         </service>
 
         <!-- Embedded llama.cpp model server: keeps the app alive while the model runs -->
@@ -135,7 +116,6 @@
             android:name=".services.agent.AgentActionReceiver"
             android:exported="false" />
 
-        <!-- Local HTTP for phones with the root helper (PhoneMCP wake / chat / status) -->
 
         <!-- Accessibility Service -->
         <service
@@ -150,30 +130,17 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- Notification Listener Service -->
-
-        <!-- Boot Completed Receiver -->
-
-        <!-- ADB Configuration Receiver (headless setup via adb shell am broadcast).
-             The sender must hold DUMP, which the shell and the system do and no installed app
-             does: without it any app could set the token, bind to the network and start the server. -->
-
-        <!-- Present only while the app is asked to stay connected to paired computers or channels -->
 
 
-        <!-- Lives for the minutes of a wireless-debugging pairing; the code is typed into its notification -->
 
-        <!-- Shows what the agent's guards make of the screen; only the shell holds DUMP -->
 
-        <!-- Starts an agent task from adb and follows it in logcat; only the shell holds DUMP -->
 
-        <!-- Carries the saved providers between the owner's phones over adb; only the shell holds DUMP -->
 
-        <!-- E2E Configuration Receiver (test configuration injection via adb shell); shell only, as above -->
 
-        <!-- Event Channel Service -->
 
-        <!-- ADB Service Trampoline (headless start/stop via adb shell am start); shell only, like the receivers -->
+
+
+
 
         <activity
             android:name=".ui.ApprovalActivity"
