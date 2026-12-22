@@ -134,7 +134,7 @@ internal class Guards(
     }
 
     companion object {
-        val OPENS = setOf("open_app", "shadow_open_app")
+        val OPENS = setOf("open_app")
         private const val NODE = "node_id"
         private const val TAP_TEXT = "tap_text"
         private const val TARGET_CHARS = 20
