@@ -85,9 +85,12 @@ class FileCharacterRepositoryTest {
             val repo = repo()
             val card = repo.import(json("小夏")).getOrThrow()
             repo.setActive(card.id)
-            assertEquals(card.id, repo()
+            assertEquals(
+                card.id,
+                repo()
                     .also { it.load() }
-                    .activeId.value)
+                    .activeId.value,
+            )
             repo.setActive("unknown")
             assertNull(repo.activeId.value)
             repo.setActive(card.id)
