@@ -6,17 +6,12 @@ import android.net.NetworkCapabilities
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.danielealbano.androidremotecontrolmcp.BuildConfig
-import com.danielealbano.androidremotecontrolmcp.di.IoDispatcher
 import com.danielealbano.androidremotecontrolmcp.services.chat.AtomicFiles
 import com.danielealbano.androidremotecontrolmcp.services.remote.paseo.ClientIdentity
 import com.danielealbano.androidremotecontrolmcp.services.remote.paseo.PaseoBackend
 import com.danielealbano.androidremotecontrolmcp.services.remote.paseo.PaseoRpc
 import com.danielealbano.androidremotecontrolmcp.services.remote.paseo.PaseoSession
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +22,6 @@ import java.io.File
 import java.security.KeyStore
 import java.util.Base64
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -146,10 +140,8 @@ class RemoteComputers
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
-        @IoDispatcher ioDispatcher: CoroutineDispatcher,
         private val hooks: ChannelHooks,
     ) {
-        private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         private val store = ComputersStore(File(context.filesDir, FILE), KeystoreSealer(KEY_ALIAS))
 
         // No ping interval of the socket's own: one fixed timer per connection is what the
@@ -157,7 +149,6 @@ class RemoteComputers
         private val http = OkHttpClient.Builder().build()
         private val _computers = MutableStateFlow<List<PairedComputer>>(emptyList())
         val computers: StateFlow<List<PairedComputer>> = _computers.asStateFlow()
-        private val sessions = ConcurrentHashMap<String, Pair<AgentSession, Job>>()
         private val backends: Map<String, RemoteBackend> by lazy {
             val identity = ClientIdentity(store.clientId(), BuildConfig.VERSION_NAME)
             listOf<RemoteBackend>(PaseoBackend(http, identity, { vpnActive }, hooks)).associateBy { it.id }
@@ -234,13 +225,9 @@ class RemoteComputers
                 return capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
             }
 
-        /** Closes the connection to the computer [id]; it stays bound, and is connected again when next asked for. */
-        fun disconnect(id: String) {
-            sessions.remove(id)?.let { (session, job) ->
-                session.close()
-                job.cancel()
-            }
-        }
+        /** No remote sessions exist in this offline-only build. */
+        @Suppress("UNUSED_PARAMETER")
+        fun disconnect(id: String) = Unit
 
         private fun save(computers: List<PairedComputer>) {
             store.write(ComputersFile(clientId = store.clientId(), computers = computers))
