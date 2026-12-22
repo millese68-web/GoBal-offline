@@ -74,8 +74,9 @@ object TaskArchive {
     }
 
     /** [steps] as a replay can follow them: from the app's launch, without reopening it, popups optional. */
-    fun route(steps: List<SkillStep>): List<SkillStep> =
-        dismissalsOptional(withoutReopening(withLaunch(mergeTyping(steps))))
+    fun route(steps: List<SkillStep>): List<SkillStep> {
+        return dismissalsOptional(withoutReopening(withLaunch(mergeTyping(steps))))
+    }
 
     private fun mentions(
         skill: Skill,
@@ -105,7 +106,13 @@ object TaskArchive {
      */
     private fun dismissalsOptional(steps: List<SkillStep>): List<SkillStep> =
         steps.map { step ->
-            val words = (step as? SkillStep.Tap)?.takeIf { !it.ocr }?.target?.text.orEmpty().lowercase()
+            val words =
+                (step as? SkillStep.Tap)
+                    ?.takeIf { !it.ocr }
+                    ?.target
+                    ?.text
+                    .orEmpty()
+                    .lowercase()
             val dismisses = words.isNotEmpty() && DISMISSALS.any { words.contains(it) }
             if (step is SkillStep.Tap && dismisses) step.copy(optional = true, scroll = false) else step
         }
@@ -113,8 +120,19 @@ object TaskArchive {
     /** Words of buttons that only put off or close what popped up. Not 取消 or 关闭: those can be the point of a step. */
     private val DISMISSALS =
         listOf(
-            "暂不", "以后再说", "下次再说", "稍后", "跳过", "知道了", "不再提示", "残忍拒绝",
-            "not now", "later", "skip", "no thanks", "got it",
+            "暂不",
+            "以后再说",
+            "下次再说",
+            "稍后",
+            "跳过",
+            "知道了",
+            "不再提示",
+            "残忍拒绝",
+            "not now",
+            "later",
+            "skip",
+            "no thanks",
+            "got it",
         )
 
     /**
