@@ -183,7 +183,7 @@ class UrlConnectionProviderHttp
 
         private companion object {
             const val CONNECT_MS = 15_000
-            val HTTP_OK_RANGE = 200..399
+            val HTTP_OK_RANGE = 200..299
         }
     }
 
@@ -271,8 +271,9 @@ class ModelGateway
             timeoutS: Int,
             onDelta: (String) -> Unit,
         ): ChatApiResult {
+            if (!isLocalTransport(provider)) return ChatApiResult(ok = false, error = OFFLINE_ONLY)
             val chosen = model.ifBlank { provider.models.firstOrNull().orEmpty() }
-            if (chosen.isBlank()) return ChatApiResult(ok = false, error = "服务商「${provider.name}」没有可用模型")
+            if (chosen.isBlank()) return ChatApiResult(ok = false, error = LOCAL_MODEL_MISSING)
             val plain = ProviderRequests.body(provider.kind, chosen, messages.map { toApi(it) })
             val body = StreamingReplies.streamingBody(plain)
             val collected = StringBuilder()
@@ -364,8 +365,9 @@ class ModelGateway
             messages: List<ChatMessage>,
             timeoutS: Int,
         ): ChatApiResult {
+            if (!isLocalTransport(provider)) return ChatApiResult(ok = false, error = OFFLINE_ONLY)
             val chosen = model.ifBlank { provider.models.firstOrNull().orEmpty() }
-            if (chosen.isBlank()) return ChatApiResult(ok = false, error = "服务商「${provider.name}」没有可用模型")
+            if (chosen.isBlank()) return ChatApiResult(ok = false, error = LOCAL_MODEL_MISSING)
             val body = ProviderRequests.body(provider.kind, chosen, messages.map { toApi(it) })
             val sent =
                 runCatching {
@@ -388,6 +390,12 @@ class ModelGateway
                 onFailure = { e -> ChatApiResult(ok = false, error = e.message ?: "network error") },
             )
         }
+
+        private fun isLocalTransport(provider: ModelProvider): Boolean =
+            LocalModels.isLocal(provider) &&
+                provider.kind == ProviderKind.OPENAI &&
+                provider.baseUrl == ServerLaunch.BASE_URL &&
+                provider.apiKey.isBlank()
 
         private fun toApi(message: ChatMessage): ApiMessage =
             ApiMessage(
