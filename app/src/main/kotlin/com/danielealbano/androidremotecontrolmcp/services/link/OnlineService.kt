@@ -42,12 +42,8 @@ class OnlineService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        val labels = intent?.getStringArrayListExtra(EXTRA_LABELS).orEmpty()
-        val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(labels), type) }
-            .onFailure { Log.w(TAG, "could not go to the foreground: ${it.javaClass.simpleName}") }
-        // Restarted by the system with no intent, it has nothing to show: the manager starts it again when wanted.
-        if (intent == null) stopSelf()
+        // Offline profile never keeps paired computers or message channels connected.
+        stopSelf(startId)
         return START_NOT_STICKY
     }
 
