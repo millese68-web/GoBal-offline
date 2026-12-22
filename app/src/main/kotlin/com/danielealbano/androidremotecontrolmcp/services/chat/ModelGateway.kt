@@ -184,21 +184,6 @@ class UrlConnectionProviderHttp
     }
 
 /**
- * An agent on a computer keeps its own conversation: it is sent the newest thing the user said
- * and nothing else (no system prompt, no memory, no earlier turns from this phone).
- */
-private fun lastSaid(messages: List<ChatMessage>): String {
-    val newest = messages.lastOrNull { it.role == "user" }
-    return newest?.text.orEmpty()
-}
-
-/** The pictures attached to what the user said last; documents already travel as text inside it. */
-private fun lastPictures(messages: List<ChatMessage>): List<File> {
-    val newest = messages.lastOrNull { it.role == "user" }
-    return newest?.images.orEmpty()
-}
-
-/**
  * Runs the blocking [block]; when this coroutine is cancelled meanwhile (the user stopped the
  * reply) the abort function [block] registered is called from another thread.
  */
@@ -225,19 +210,14 @@ private suspend fun <T> abortable(block: (register: (() -> Unit) -> Unit) -> T):
         }
     }
 
-/**
- * Sends a conversation to whichever model the contact chose: a provider from 设置 → 服务商, or the
- * phone's own `provider.json` through the loopback server when none is chosen (or it is missing).
- */
+/** Routes every assistant conversation to the embedded local llama.cpp server only. */
 @Singleton
 class ModelGateway
     @Inject
     constructor(
-        private val loopback: PhoneMcpLoopbackClient,
         private val settings: AssistSettingsRepository,
         private val http: ProviderHttp,
         private val local: LocalModelGate,
-        @Suppress("unused") private val remote: com.danielealbano.androidremotecontrolmcp.services.remote.RemoteChats,
     ) {
         suspend fun chat(
             messages: List<ChatMessage>,
@@ -254,9 +234,7 @@ class ModelGateway
         }
 
         /**
-         * Like [chat] but the reply arrives as text deltas, so a voice can start reading the first
-         * sentence while the rest is still being written. The on-device path cannot stream: its
-         * whole reply is emitted once. Errors surface as [ChatApiResult] from [onDone].
+         * Like [chat] but the embedded local server streams text deltas. Errors surface as [ChatApiResult].
          */
         suspend fun chatStream(
             messages: List<ChatMessage>,
@@ -336,12 +314,7 @@ class ModelGateway
             )
         }
 
-        /**
-         * Asks a provider for the models it can chat with, and each one's context window where the
-         * service states it. Speech, embedding and image models are left out. Where the model list
-         * is public (it would answer any key), the service's key-only endpoint must accept the key
-         * first, so a success here always means the key works.
-         */
+        /** Lists only models already registered by the local model manager; never queries a server. */
         suspend fun listModels(provider: ModelProvider): Result<List<ModelInfo>> =
             if (!LocalModels.isLocal(provider)) {
                 Result.failure(IllegalStateException(OFFLINE_ONLY))
@@ -349,19 +322,10 @@ class ModelGateway
                 Result.success(provider.models.map { ModelInfo(it, provider.modelContexts[it]) })
             }
 
-        /**
-         * Whether the provider answers with this key. `GET …/models` is the cheap check; services
-         * without that endpoint (404 / 405) get a one-word chat instead, so a working key still counts.
-         */
+        /** Checks local model files without loading weights or making a network request. */
         suspend fun probe(provider: ModelProvider): Boolean =
             LocalModels.isLocal(provider) && provider.models.any { local.installed(it) }
 
-        /**
-         * The provider [choice] names (null for the phone's own path), after waking the embedded
-         * model when that is the one chosen, with why it could not be woken and how to fit the
-         * conversation to it: the embedded models have small windows and some cannot see pictures
-         * (a picture's OCR text is already in the message, so dropping the image loses little).
-         */
         /**
          * Resolves every conversation to the embedded llama.cpp provider. A cloud/remote choice
          * is deliberately ignored; missing or unavailable local models fail closed.
@@ -434,28 +398,15 @@ class ModelGateway
             return ImageData(mime, Base64.encodeToString(bytes, Base64.NO_WRAP))
         }
 
-        /** The on-device path is text only: images become a placeholder the model can acknowledge. */
-        private fun flatten(message: ChatMessage): String =
-            if (message.images.isEmpty()) {
-                message.text
-            } else {
-                (listOf(message.text) + message.images.map { "[图片：${it.name}]" })
-                    .filter { it.isNotBlank() }
-                    .joinToString("\n")
-            }
-
         private companion object {
             const val DEFAULT_TIMEOUT_S = 45
 
             /** The on-device model may read a 2 000-token prompt for over a minute on an older phone. */
             const val LOCAL_TIMEOUT_S = 300
             const val MS_PER_S = 1000
-            const val LIST_TIMEOUT_MS = 20_000
-            const val ERROR_PREVIEW = 200
             const val LOCAL_MODEL_MISSING = "没有可用的本机模型。请先下载并安装 GGUF 模型。"
             const val LOCAL_MODEL_NOT_INSTALLED = "所选本机模型不可用，请在本机模型设置中重新安装。"
             const val OFFLINE_ONLY = "GoBal Offline 仅允许使用本机模型，不支持云端服务商。"
             val OK_RANGE = 200..299
-            val NO_SUCH_ENDPOINT = setOf(404, 405)
         }
     }
