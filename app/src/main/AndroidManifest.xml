@@ -93,6 +93,11 @@
             android:name=".services.agent.AgentActionReceiver"
             android:exported="false" />
 
+        <!-- Inert compatibility components: each service immediately refuses remote work. -->
+        <service android:name=".services.channel.EventChannelService" android:exported="false" />
+        <service android:name=".services.link.OnlineService" android:exported="false" />
+        <service android:name=".services.shell.ShellPairingService" android:exported="false" />
+
         <service
             android:name=".services.accessibility.McpAccessibilityService"
             android:exported="false"
