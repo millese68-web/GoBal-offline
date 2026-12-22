@@ -41,8 +41,8 @@ class ModelGatewayTest {
         )
     private val settings =
         mockk<AssistSettingsRepository> {
-        every { providers } returns flowOf(listOf(cloud, localProvider))
-    }
+            every { providers } returns flowOf(listOf(cloud, localProvider))
+        }
     private val http = FakeHttp()
     private val local = mockk<LocalModelGate>()
     private val gateway = ModelGateway(settings, http, local)
@@ -207,11 +207,11 @@ class ModelGatewayTest {
             readyLocalModel()
             http.lines =
                 listOf(
-                """data: {"choices":[{"delta":{"content":"你"}}]}""",
-                "",
-                """data: {"choices":[{"delta":{"content":"好"}}]}""",
-                "data: [DONE]",
-            )
+                    """data: {"choices":[{"delta":{"content":"你"}}]}""",
+                    "",
+                    """data: {"choices":[{"delta":{"content":"好"}}]}""",
+                    "data: [DONE]",
+                )
             val deltas = mutableListOf<String>()
             val result = gateway.chatStream(turns, ModelChoice("cloud", "cloud-model")) { deltas += it }
             assertTrue(result.ok)
