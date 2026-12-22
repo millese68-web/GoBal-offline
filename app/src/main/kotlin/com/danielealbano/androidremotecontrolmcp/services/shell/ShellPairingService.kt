@@ -115,11 +115,9 @@ class ShellPairingService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        when (intent?.action) {
-            ACTION_START -> begin()
-            ACTION_REPLY -> reply(RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_CODE))
-            else -> finish()
-        }
+        // Wireless-debugging pairing is intentionally unavailable in the offline-only profile.
+        ShellPairing.set(PairPhase.FAILED)
+        stopSelf(startId)
         return START_NOT_STICKY
     }
 
