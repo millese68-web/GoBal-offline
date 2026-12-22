@@ -60,6 +60,8 @@ class EventChannelService : Service() {
         return START_NOT_STICKY
     }
 
+    // Retained but unreachable: external event channels are disabled in the offline-only profile.
+    @Suppress("UnusedPrivateMember")
     private fun handleStart() {
         createNotificationChannel()
         val notification = buildForegroundNotification()

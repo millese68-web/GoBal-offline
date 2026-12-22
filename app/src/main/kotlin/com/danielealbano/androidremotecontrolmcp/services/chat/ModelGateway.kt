@@ -233,7 +233,13 @@ class ModelGateway
             return when {
                 prepared.notReady != null -> ChatApiResult(ok = false, error = prepared.notReady)
                 provider == null -> ChatApiResult(ok = false, error = OFFLINE_ONLY)
-                else -> viaProvider(provider, provider.models.firstOrNull().orEmpty(), prepared.shape(messages), prepared.timeout(timeoutS))
+                else ->
+                    viaProvider(
+                        provider,
+                        provider.models.firstOrNull().orEmpty(),
+                        prepared.shape(messages),
+                        prepared.timeout(timeoutS),
+                    )
             }
         }
 
@@ -259,11 +265,19 @@ class ModelGateway
 
                 else -> {
                     val fitted = prepared.shape(messages)
-                    streamViaProvider(provider, provider.models.firstOrNull().orEmpty(), fitted, prepared.timeout(timeoutS), onDelta)
+                    streamViaProvider(
+                        provider,
+                        provider.models.firstOrNull().orEmpty(),
+                        fitted,
+                        prepared.timeout(timeoutS),
+                        onDelta,
+                    )
                 }
             }
         }
 
+        // Guard clauses keep each offline-only failure explicit and fail closed.
+        @Suppress("ReturnCount")
         private suspend fun streamViaProvider(
             provider: ModelProvider,
             model: String,
@@ -328,13 +342,17 @@ class ModelGateway
             }
 
         /** Checks local model files without loading weights or making a network request. */
-        suspend fun probe(provider: ModelProvider): Boolean =
+        suspend fun probe(
+            provider: ModelProvider,
+        ): Boolean =
             LocalModels.isLocal(provider) && provider.models.any { local.installed(it) }
 
         /**
          * Resolves every conversation to the embedded llama.cpp provider. A cloud/remote choice
          * is deliberately ignored; missing or unavailable local models fail closed.
          */
+        // Guard clauses keep missing/unavailable local-model states explicit and fail closed.
+        @Suppress("ReturnCount")
         private suspend fun prepare(choice: ModelChoice): Prepared {
             val provider = settings.providers.first().firstOrNull { LocalModels.isLocal(it) }
             val identity: (List<ChatMessage>) -> List<ChatMessage> = { it }
@@ -356,9 +374,20 @@ class ModelGateway
                 val seen = if (blind) messages.map { it.copy(images = emptyList()) } else messages
                 ContextBudget.fit(seen, window)
             }
-            return Prepared(provider.copy(kind = ProviderKind.OPENAI, baseUrl = ServerLaunch.BASE_URL, apiKey = "", models = listOf(model)), notReady, shape) { seconds -> maxOf(seconds, LOCAL_TIMEOUT_S) }
+            return Prepared(
+                provider.copy(
+                    kind = ProviderKind.OPENAI,
+                    baseUrl = ServerLaunch.BASE_URL,
+                    apiKey = "",
+                    models = listOf(model),
+                ),
+                notReady,
+                shape,
+            ) { seconds -> maxOf(seconds, LOCAL_TIMEOUT_S) }
         }
 
+        // Guard clauses keep transport and model checks explicit and fail closed.
+        @Suppress("ReturnCount")
         private fun viaProvider(
             provider: ModelProvider,
             model: String,

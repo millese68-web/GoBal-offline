@@ -73,7 +73,10 @@ object TaskArchive {
         }
     }
 
-    /** [steps] as a replay can follow them: from the app's launch, without reopening it, popups optional. */
+    /**
+     * [steps] as a replay can follow them: from the app's launch, without reopening it,
+     * popups optional.
+     */
     fun route(steps: List<SkillStep>): List<SkillStep> {
         return dismissalsOptional(withoutReopening(withLaunch(mergeTyping(steps))))
     }

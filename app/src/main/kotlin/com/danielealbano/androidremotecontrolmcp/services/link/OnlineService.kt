@@ -45,6 +45,8 @@ class OnlineService : Service() {
         return START_NOT_STICKY
     }
 
+    // Retained but unreachable: the offline-only profile never keeps remote connections online.
+    @Suppress("UnusedPrivateMember")
     private fun notification(labels: List<String>): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(CHANNEL, OnlineNotice.TITLE, NotificationManager.IMPORTANCE_MIN)
@@ -65,6 +67,7 @@ class OnlineService : Service() {
     companion object {
         private const val TAG = "MCP:Link"
         private const val CHANNEL = "link_online"
+        @Suppress("UnusedPrivateProperty")
         private const val NOTIFICATION_ID = 4310
         private const val EXTRA_LABELS = "labels"
 

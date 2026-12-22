@@ -121,6 +121,8 @@ class ShellPairingService : Service() {
         return START_NOT_STICKY
     }
 
+    // Retained but unreachable: pairing is disabled in the offline-only profile.
+    @Suppress("UnusedPrivateMember")
     private fun begin() {
         show(PairPhase.SEARCHING, foreground = true)
         if (watching != null) return
@@ -140,6 +142,8 @@ class ShellPairingService : Service() {
             }
     }
 
+    // Retained but unreachable: pairing is disabled in the offline-only profile.
+    @Suppress("UnusedPrivateMember")
     private fun reply(typed: CharSequence?) {
         val code = PairNotice.code(typed)
         val target = port

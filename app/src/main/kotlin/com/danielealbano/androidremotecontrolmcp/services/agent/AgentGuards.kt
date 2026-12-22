@@ -91,31 +91,35 @@ internal class Guards(
         val paysByNode = node.isNotEmpty() && move.tool !in TOUCH_NOTHING && PaymentGuard.blocks(words)
         val pays = paysByNode || PaymentGuard.blocks(said)
         val target = (screen.labels[node] ?: words).ifEmpty { said }.take(TARGET_CHARS)
-        if (pays) return Halt(RunStatus.HANDED_OVER, "到「$target」这一步了，付款和下单由你自己确认")
-
-        val apps =
-            when {
-                move.tool in OPENS -> listOf(move.args.text("package_id"))
-                move.tool in FOREGROUND_TOOLS -> {
-                    if (screen.packageName.isBlank()) {
-                        return Halt(RunStatus.STOPPED, "无法确认当前前台应用，已停止操作")
+        return when {
+            pays -> Halt(RunStatus.HANDED_OVER, "到「$target」这一步了，付款和下单由你自己确认")
+            move.tool in FOREGROUND_TOOLS && screen.packageName.isBlank() ->
+                Halt(RunStatus.STOPPED, "无法确认当前前台应用，已停止操作")
+            move.tool in OPENS && move.args.text("package_id").isBlank() ->
+                Halt(RunStatus.STOPPED, "无法确认要打开的应用包名，已停止操作")
+            else -> {
+                val apps =
+                    when {
+                        move.tool in OPENS -> listOf(move.args.text("package_id"))
+                        move.tool in FOREGROUND_TOOLS -> listOf(screen.packageName)
+                        else -> emptyList()
                     }
-                    listOf(screen.packageName)
-                }
-                else -> emptyList()
+                refusedApp(apps)
             }
-        if (move.tool in OPENS && apps.singleOrNull().isNullOrBlank()) {
-            return Halt(RunStatus.STOPPED, "无法确认要打开的应用包名，已停止操作")
         }
-        return refusedApp(apps)
     }
 
-    /** Why the task cannot go on from [screen], or null: a person is needed, or the app in front was not allowed. */
+    /**
+     * Why the task cannot go on from [screen], or null: a person is needed,
+     * or the app in front was not allowed.
+     */
     suspend fun onScreen(screen: ScreenText): Halt? {
         val person = ScreenBlockers.reasonInText(screen.allText)
-        if (person != null) return Halt(RunStatus.HANDED_OVER, person)
-        if (screen.packageName.isBlank()) return Halt(RunStatus.STOPPED, "无法识别当前前台应用，已停止操作")
-        return refusedApp(listOf(screen.packageName))
+        return when {
+            person != null -> Halt(RunStatus.HANDED_OVER, person)
+            screen.packageName.isBlank() -> Halt(RunStatus.STOPPED, "无法识别当前前台应用，已停止操作")
+            else -> refusedApp(listOf(screen.packageName))
+        }
     }
 
     private suspend fun refusedApp(apps: List<String>): Halt? {
@@ -139,7 +143,10 @@ internal class Guards(
         private const val TAP_TEXT = "tap_text"
         private const val TARGET_CHARS = 20
         private val FOREGROUND_TOOLS =
-            setOf("get_screen_state", "scroll", "scroll_to_node", "press_back", "press_home", "wait_for_idle", "wait_for_node")
+            setOf(
+                "get_screen_state", "scroll", "scroll_to_node", "press_back",
+                "press_home", "wait_for_idle", "wait_for_node",
+            )
 
         /** Tools that take a node but neither press nor fill it. */
         private val TOUCH_NOTHING = setOf("scroll_to_node")
