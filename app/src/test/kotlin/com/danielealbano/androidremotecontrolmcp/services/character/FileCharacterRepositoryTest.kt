@@ -75,7 +75,9 @@ class FileCharacterRepositoryTest {
             assertFalse(a.hasAvatar)
             assertNull(repo.avatarFile(a.id))
             assertEquals(listOf(b, a), repo.characters.value)
-            val reloaded = repo().also { it.load() }
+            val reloaded =
+                repo()
+                    .also { it.load() }
             assertEquals(listOf(b, a), reloaded.characters.value)
         }
 
@@ -160,7 +162,9 @@ class FileCharacterRepositoryTest {
             repo.setActive(null)
             assertEquals(listOf(b.id, a.id, c.id), repo.characters.value.map { it.id })
 
-            val again = repo().also { it.load() }
+            val again =
+                repo()
+                    .also { it.load() }
             assertEquals(listOf(b.id, a.id, c.id), again.characters.value.map { it.id })
             assertNull(again.activeId.value)
         }
