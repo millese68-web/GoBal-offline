@@ -391,10 +391,12 @@ class PhoneAgentTest {
             )
             run("看看拼好饭")
             assertEquals(1, phone.called("task_status").size)
-            assertTrue(asked
+            assertTrue(
+                asked
                     .first()
                     .first()
-                    .text.contains("READ-ONLY MODE"))
+                    .text.contains("READ-ONLY MODE"),
+            )
             assertEquals(1, phone.called("scroll").size)
         }
 
@@ -448,10 +450,12 @@ class PhoneAgentTest {
             says("""{"action":"scroll","args":{"direction":"down"}}""", done)
             run()
             assertFalse(events.steps.single().ok)
-            assertTrue(asked
+            assertTrue(
+                asked
                     .last()
                     .last()
-                    .text.contains("scroll failed"))
+                    .text.contains("scroll failed"),
+            )
         }
 
     @Test
