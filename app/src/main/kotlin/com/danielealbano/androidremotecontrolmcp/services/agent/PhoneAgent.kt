@@ -119,13 +119,11 @@ class PhoneAgent(
 
     suspend fun run(goal: String): AgentOutcome {
         val notReady = tools.notReady()?.let { AgentOutcome(RunStatus.FAILED, it) }
-        // A saved skill opens its apps without the model: they are asked about before it starts.
-        val blocked = notReady ?: guards.beforeSkill(goal)?.let { AgentOutcome(it.status, it.reason) }
-        val replay = if (blocked == null) SkillFirst(tools, events).replay(goal) else Replay(blocked)
-        ending.replayed = replay.thenRead
-        // A replayed lookup only reads the screen it was taken to: there is nothing to plan.
-        planner.planFirst = planFirst && !replay.thenRead
-        return replay.outcome ?: stepByStep(goal, replay.note)
+        if (notReady != null) return notReady
+        // Offline read-only mode never replays or creates executable skills.
+        ending.replayed = true
+        planner.planFirst = planFirst
+        return stepByStep(goal, "")
     }
 
     /** No saved skill did it: the model decides each step until the task ends or the steps run out. */
@@ -134,7 +132,7 @@ class PhoneAgent(
         note: String,
     ): AgentOutcome {
         tools.call(TASK_BEGIN, buildJsonObject { put("goal", goal) })
-        transcript.start(AgentProtocol.systemPrompt(offered, tools.skills()), goal + note)
+        transcript.start(AgentProtocol.systemPrompt(offered, emptyList()), goal + note)
         var outcome: AgentOutcome? = null
         // The limit is asked each time round: a plan, once made, gives the task more room.
         while (outcome == null && taken < planner.budget()) {
@@ -255,9 +253,9 @@ class PhoneAgent(
         // A call that names a control is judged on the screen as it is this instant, not as the
         // model last saw it.
         val node = move.args.text("node_id")
-        val seen = if (node.isEmpty()) null else eyes.look()
+        val seen = eyes.look()
         val stop = planner.acting(move, StepLabels.of(move.tool, move.args, eyes.screen, tools::appName))
-        val onScreen = if (node.isEmpty()) null else blockers.screen(eyes.screen)
+        val onScreen = blockers.screen(eyes.screen)
         val halt = stop ?: onScreen ?: guards.before(move, eyes.screen)
         return when {
             halt != null -> ending.halted(halt)
@@ -318,20 +316,14 @@ class PhoneAgent(
         /** Directions that move a list on towards its end. */
         private val ONWARD = setOf("down", "right")
 
-        // Left out on purpose: open_uri (a link can open any app, a payment page included, unasked)
-        // and swipe (a swipe that goes nowhere is a tap at a coordinate, which no guard sees).
-        private val TAPS = setOf("click_node", "tap_node", "long_click_node", "tap_text")
+        // Only app launch and non-destructive navigation are offered in the offline read-only profile.
         private val OPENS = Guards.OPENS
-        private val TYPES = setOf("type_append_text", "type_insert_text", "type_replace_text", "type_clear_text")
-        private val MOVES = setOf("scroll", "scroll_to_node", "press_back", "press_home", "dismiss_keyboard")
-        private val FILLS = setOf("vault_fill", "system_autofill")
-        private val CHANGES_SCREEN = TAPS + OPENS + TYPES + MOVES + FILLS
+        private val MOVES = setOf("scroll", "scroll_to_node", "press_back", "press_home")
+        private val CHANGES_SCREEN = OPENS + MOVES
         private val WAITS = setOf("wait_for_idle", "wait_for_node")
-        private val READS =
-            setOf(Eyes.GET_SCREEN, "list_apps", "vault_list_slots", "task_status", SkillFirst.SKILL_RUN) + WAITS
+        private val READS = setOf(Eyes.GET_SCREEN, "list_apps", "task_status") + WAITS
 
-        /** After these the screen may be another one: a wait returns when it changed, a skill taps through apps. */
-        private val REREAD = CHANGES_SCREEN + WAITS + SkillFirst.SKILL_RUN
+        private val REREAD = CHANGES_SCREEN + WAITS
 
         /** Everything the model may call. */
         val OFFERED: Set<String> = CHANGES_SCREEN + READS

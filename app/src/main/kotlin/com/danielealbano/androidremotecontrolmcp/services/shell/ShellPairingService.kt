@@ -115,14 +115,14 @@ class ShellPairingService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        when (intent?.action) {
-            ACTION_START -> begin()
-            ACTION_REPLY -> reply(RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_CODE))
-            else -> finish()
-        }
+        // Wireless-debugging pairing is intentionally unavailable in the offline-only profile.
+        ShellPairing.set(PairPhase.FAILED)
+        stopSelf(startId)
         return START_NOT_STICKY
     }
 
+    // Retained but unreachable: pairing is disabled in the offline-only profile.
+    @Suppress("UnusedPrivateMember")
     private fun begin() {
         show(PairPhase.SEARCHING, foreground = true)
         if (watching != null) return
@@ -142,6 +142,8 @@ class ShellPairingService : Service() {
             }
     }
 
+    // Retained but unreachable: pairing is disabled in the offline-only profile.
+    @Suppress("UnusedPrivateMember")
     private fun reply(typed: CharSequence?) {
         val code = PairNotice.code(typed)
         val target = port

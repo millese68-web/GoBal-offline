@@ -16,6 +16,10 @@ plugins {
     jacoco
 }
 
+detekt {
+    baseline = file("$projectDir/config/detekt/baseline.xml")
+}
+
 /**
  * Derives the version name from `git describe` output.
  *

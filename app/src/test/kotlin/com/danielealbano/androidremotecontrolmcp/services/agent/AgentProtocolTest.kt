@@ -102,6 +102,8 @@ class AgentProtocolTest {
         assertTrue(prompt.contains("- done {"))
         assertTrue(prompt.contains("- hand_over {"))
         assertTrue(prompt.contains("NEVER pay"))
+        assertTrue(prompt.contains("READ-ONLY MODE"))
+        assertTrue(prompt.contains("Never click, tap, type, fill"))
         assertTrue(prompt.contains("点{{店名}}外卖"))
         assertFalse(AgentProtocol.systemPrompt(tools, emptyList()).contains("Saved skills"))
     }

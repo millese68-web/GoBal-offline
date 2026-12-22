@@ -7,11 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import com.danielealbano.androidremotecontrolmcp.R
 import com.danielealbano.androidremotecontrolmcp.ui.MainActivity
 
@@ -42,15 +40,13 @@ class OnlineService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        val labels = intent?.getStringArrayListExtra(EXTRA_LABELS).orEmpty()
-        val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(labels), type) }
-            .onFailure { Log.w(TAG, "could not go to the foreground: ${it.javaClass.simpleName}") }
-        // Restarted by the system with no intent, it has nothing to show: the manager starts it again when wanted.
-        if (intent == null) stopSelf()
+        // Offline profile never keeps paired computers or message channels connected.
+        stopSelf(startId)
         return START_NOT_STICKY
     }
 
+    // Retained but unreachable: the offline-only profile never keeps remote connections online.
+    @Suppress("UnusedPrivateMember")
     private fun notification(labels: List<String>): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(CHANNEL, OnlineNotice.TITLE, NotificationManager.IMPORTANCE_MIN)
@@ -71,6 +67,7 @@ class OnlineService : Service() {
     companion object {
         private const val TAG = "MCP:Link"
         private const val CHANNEL = "link_online"
+        @Suppress("UnusedPrivateProperty")
         private const val NOTIFICATION_ID = 4310
         private const val EXTRA_LABELS = "labels"
 

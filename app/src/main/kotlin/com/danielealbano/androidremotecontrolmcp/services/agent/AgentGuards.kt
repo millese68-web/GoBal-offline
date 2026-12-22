@@ -77,10 +77,8 @@ internal class Guards(
     private val gate: AppGate,
     private val events: AgentEvents,
 ) {
-    /** Why the saved skill that fits [goal] may not be replayed, or null. */
-    suspend fun beforeSkill(goal: String): Halt? = refusedApp(tools.skillApps(goal))
-
     /** Why [move] must not be made on [screen], or null. */
+    @Suppress("CyclomaticComplexMethod")
     suspend fun before(
         move: AgentMove.Call,
         screen: ScreenText,
@@ -94,21 +92,36 @@ internal class Guards(
         val paysByNode = node.isNotEmpty() && move.tool !in TOUCH_NOTHING && PaymentGuard.blocks(words)
         val pays = paysByNode || PaymentGuard.blocks(said)
         val target = (screen.labels[node] ?: words).ifEmpty { said }.take(TARGET_CHARS)
-        return if (pays) Halt(RunStatus.HANDED_OVER, "到「$target」这一步了，付款和下单由你自己确认") else refusedApp(appsOf(move))
+        return when {
+            pays -> Halt(RunStatus.HANDED_OVER, "到「$target」这一步了，付款和下单由你自己确认")
+            move.tool in FOREGROUND_TOOLS && screen.packageName.isBlank() ->
+                Halt(RunStatus.STOPPED, "无法确认当前前台应用，已停止操作")
+            move.tool in OPENS && move.args.text("package_id").isBlank() ->
+                Halt(RunStatus.STOPPED, "无法确认要打开的应用包名，已停止操作")
+            else -> {
+                val apps =
+                    when {
+                        move.tool in OPENS -> listOf(move.args.text("package_id"))
+                        move.tool in FOREGROUND_TOOLS -> listOf(screen.packageName)
+                        else -> emptyList()
+                    }
+                refusedApp(apps)
+            }
+        }
     }
 
-    /** Why the task cannot go on from [screen], or null: a person is needed, or the app in front was not allowed. */
+    /**
+     * Why the task cannot go on from [screen], or null: a person is needed,
+     * or the app in front was not allowed.
+     */
     suspend fun onScreen(screen: ScreenText): Halt? {
         val person = ScreenBlockers.reasonInText(screen.allText)
-        return person?.let { Halt(RunStatus.HANDED_OVER, it) } ?: refusedApp(listOf(screen.packageName))
-    }
-
-    private fun appsOf(move: AgentMove.Call): List<String> =
-        when (move.tool) {
-            in OPENS -> listOf(move.args.text("package_id"))
-            SkillFirst.SKILL_RUN -> tools.skillApps(move.args.text("name").ifEmpty { move.args.text("utterance") })
-            else -> emptyList()
+        return when {
+            person != null -> Halt(RunStatus.HANDED_OVER, person)
+            screen.packageName.isBlank() -> Halt(RunStatus.STOPPED, "无法识别当前前台应用，已停止操作")
+            else -> refusedApp(listOf(screen.packageName))
         }
+    }
 
     private suspend fun refusedApp(apps: List<String>): Halt? {
         val refused = apps.filter { it.isNotEmpty() }.firstOrNull { !allowed(it) } ?: return null
@@ -126,10 +139,15 @@ internal class Guards(
     }
 
     companion object {
-        val OPENS = setOf("open_app", "shadow_open_app")
+        val OPENS = setOf("open_app")
         private const val NODE = "node_id"
         private const val TAP_TEXT = "tap_text"
         private const val TARGET_CHARS = 20
+        private val FOREGROUND_TOOLS =
+            setOf(
+                "get_screen_state", "scroll", "scroll_to_node", "press_back",
+                "press_home", "wait_for_idle", "wait_for_node",
+            )
 
         /** Tools that take a node but neither press nor fill it. */
         private val TOUCH_NOTHING = setOf("scroll_to_node")

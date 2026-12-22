@@ -3,11 +3,11 @@ package com.danielealbano.androidremotecontrolmcp.services.chat
 import android.util.Base64
 import com.danielealbano.androidremotecontrolmcp.data.model.ModelChoice
 import com.danielealbano.androidremotecontrolmcp.data.model.ModelProvider
+import com.danielealbano.androidremotecontrolmcp.data.model.ProviderKind
 import com.danielealbano.androidremotecontrolmcp.data.repository.AssistSettingsRepository
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModelGate
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModels
-import com.danielealbano.androidremotecontrolmcp.services.provider.ProviderPresets
-import com.danielealbano.androidremotecontrolmcp.services.remote.RemoteChats
+import com.danielealbano.androidremotecontrolmcp.services.localmodel.ServerLaunch
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -122,6 +122,7 @@ class UrlConnectionProviderHttp
             onLine: (String) -> Unit,
         ): HttpReply {
             val conn = URL(request.url).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
             onOpen { conn.disconnect() }
             try {
                 conn.requestMethod = "POST"
@@ -158,6 +159,7 @@ class UrlConnectionProviderHttp
             timeoutMs: Int,
         ): HttpReply {
             val conn = URL(url).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
             try {
                 conn.requestMethod = method
                 conn.connectTimeout = CONNECT_MS
@@ -181,24 +183,9 @@ class UrlConnectionProviderHttp
 
         private companion object {
             const val CONNECT_MS = 15_000
-            val HTTP_OK_RANGE = 200..399
+            val HTTP_OK_RANGE = 200..299
         }
     }
-
-/**
- * An agent on a computer keeps its own conversation: it is sent the newest thing the user said
- * and nothing else (no system prompt, no memory, no earlier turns from this phone).
- */
-private fun lastSaid(messages: List<ChatMessage>): String {
-    val newest = messages.lastOrNull { it.role == "user" }
-    return newest?.text.orEmpty()
-}
-
-/** The pictures attached to what the user said last; documents already travel as text inside it. */
-private fun lastPictures(messages: List<ChatMessage>): List<File> {
-    val newest = messages.lastOrNull { it.role == "user" }
-    return newest?.images.orEmpty()
-}
 
 /**
  * Runs the blocking [block]; when this coroutine is cancelled meanwhile (the user stopped the
@@ -227,39 +214,37 @@ private suspend fun <T> abortable(block: (register: (() -> Unit) -> Unit) -> T):
         }
     }
 
-/**
- * Sends a conversation to whichever model the contact chose: a provider from 设置 → 服务商, or the
- * phone's own `provider.json` through the loopback server when none is chosen (or it is missing).
- */
+/** Routes every assistant conversation to the embedded local llama.cpp server only. */
 @Singleton
 class ModelGateway
     @Inject
     constructor(
-        private val loopback: PhoneMcpLoopbackClient,
         private val settings: AssistSettingsRepository,
         private val http: ProviderHttp,
         private val local: LocalModelGate,
-        private val remote: RemoteChats,
     ) {
         suspend fun chat(
             messages: List<ChatMessage>,
             choice: ModelChoice,
             timeoutS: Int = DEFAULT_TIMEOUT_S,
         ): ChatApiResult {
-            if (remote.handles(choice)) return remote.talk(choice, lastSaid(messages), lastPictures(messages)) {}
             val prepared = prepare(choice)
             val provider = prepared.provider
             return when {
                 prepared.notReady != null -> ChatApiResult(ok = false, error = prepared.notReady)
-                provider == null -> loopback.chat(prepared.shape(messages).map { it.role to flatten(it) }, timeoutS)
-                else -> viaProvider(provider, choice.model, prepared.shape(messages), prepared.timeout(timeoutS))
+                provider == null -> ChatApiResult(ok = false, error = OFFLINE_ONLY)
+                else ->
+                    viaProvider(
+                        provider,
+                        provider.models.firstOrNull().orEmpty(),
+                        prepared.shape(messages),
+                        prepared.timeout(timeoutS),
+                    )
             }
         }
 
         /**
-         * Like [chat] but the reply arrives as text deltas, so a voice can start reading the first
-         * sentence while the rest is still being written. The on-device path cannot stream: its
-         * whole reply is emitted once. Errors surface as [ChatApiResult] from [onDone].
+         * Like [chat] but the embedded local server streams text deltas. Errors surface as [ChatApiResult].
          */
         suspend fun chatStream(
             messages: List<ChatMessage>,
@@ -267,7 +252,6 @@ class ModelGateway
             timeoutS: Int = DEFAULT_TIMEOUT_S,
             onDelta: (String) -> Unit,
         ): ChatApiResult {
-            if (remote.handles(choice)) return remote.talk(choice, lastSaid(messages), lastPictures(messages), onDelta)
             val prepared = prepare(choice)
             val provider = prepared.provider
             return when {
@@ -276,18 +260,24 @@ class ModelGateway
                 }
 
                 provider == null -> {
-                    val whole = loopback.chat(prepared.shape(messages).map { it.role to flatten(it) }, timeoutS)
-                    if (whole.ok) onDelta(whole.content)
-                    whole
+                    ChatApiResult(ok = false, error = OFFLINE_ONLY)
                 }
 
                 else -> {
                     val fitted = prepared.shape(messages)
-                    streamViaProvider(provider, choice.model, fitted, prepared.timeout(timeoutS), onDelta)
+                    streamViaProvider(
+                        provider,
+                        provider.models.firstOrNull().orEmpty(),
+                        fitted,
+                        prepared.timeout(timeoutS),
+                        onDelta,
+                    )
                 }
             }
         }
 
+        // Guard clauses keep each offline-only failure explicit and fail closed.
+        @Suppress("ReturnCount")
         private suspend fun streamViaProvider(
             provider: ModelProvider,
             model: String,
@@ -295,8 +285,9 @@ class ModelGateway
             timeoutS: Int,
             onDelta: (String) -> Unit,
         ): ChatApiResult {
+            if (!isLocalTransport(provider)) return ChatApiResult(ok = false, error = OFFLINE_ONLY)
             val chosen = model.ifBlank { provider.models.firstOrNull().orEmpty() }
-            if (chosen.isBlank()) return ChatApiResult(ok = false, error = "服务商「${provider.name}」没有可用模型")
+            if (chosen.isBlank()) return ChatApiResult(ok = false, error = LOCAL_MODEL_MISSING)
             val plain = ProviderRequests.body(provider.kind, chosen, messages.map { toApi(it) })
             val body = StreamingReplies.streamingBody(plain)
             val collected = StringBuilder()
@@ -342,93 +333,70 @@ class ModelGateway
             )
         }
 
-        /**
-         * Asks a provider for the models it can chat with, and each one's context window where the
-         * service states it. Speech, embedding and image models are left out. Where the model list
-         * is public (it would answer any key), the service's key-only endpoint must accept the key
-         * first, so a success here always means the key works.
-         */
+        /** Lists only models already registered by the local model manager; never queries a server. */
         suspend fun listModels(provider: ModelProvider): Result<List<ModelInfo>> =
-            runCatching {
-                val headers = ProviderRequests.headers(provider.kind, provider.apiKey)
-                val keyOnly = ProviderPresets.byHost(provider.baseUrl)?.keyCheckUrl?.takeIf { it.isNotBlank() }
-                keyOnly?.let { url ->
-                    val reply = http.get(url, headers, LIST_TIMEOUT_MS)
-                    // 404 / 405: the key-only endpoint is gone; the listing below still has to work.
-                    val judged = reply.code in OK_RANGE || reply.code in NO_SUCH_ENDPOINT
-                    check(judged) { "HTTP ${reply.code}: ${reply.body.take(ERROR_PREVIEW)}" }
-                }
-                val url = ProviderRequests.modelsUrl(provider.kind, provider.baseUrl)
-                val reply = http.get(url, headers, LIST_TIMEOUT_MS)
-                check(reply.code in OK_RANGE) { "HTTP ${reply.code}: ${reply.body.take(ERROR_PREVIEW)}" }
-                ModelCatalog.chatOnly(ModelCatalog.parse(reply.body), provider.kind)
+            if (!LocalModels.isLocal(provider)) {
+                Result.failure(IllegalStateException(OFFLINE_ONLY))
+            } else {
+                Result.success(provider.models.map { ModelInfo(it, provider.modelContexts[it]) })
             }
 
+        /** Checks local model files without loading weights or making a network request. */
+        suspend fun probe(
+            provider: ModelProvider,
+        ): Boolean =
+            LocalModels.isLocal(provider) && provider.models.any { local.installed(it) }
+
+        // Guard clauses keep missing/unavailable local-model states explicit and fail closed.
         /**
-         * Whether the provider answers with this key. `GET …/models` is the cheap check; services
-         * without that endpoint (404 / 405) get a one-word chat instead, so a working key still counts.
+         * Resolves every conversation to the embedded llama.cpp provider.
+         * Cloud/remote choices are ignored; missing or unavailable local models fail closed.
          */
-        suspend fun probe(provider: ModelProvider): Boolean {
-            // The embedded model counts as there when installed; probing must not load gigabytes.
-            if (LocalModels.isLocal(provider)) return provider.models.any { local.installed(it) }
-            val headers = ProviderRequests.headers(provider.kind, provider.apiKey)
-            // A public model list would answer any key; use the service's key-only endpoint instead.
-            val keyOnly = ProviderPresets.byHost(provider.baseUrl)?.keyCheckUrl?.takeIf { it.isNotBlank() }
-            val url = keyOnly ?: ProviderRequests.modelsUrl(provider.kind, provider.baseUrl)
-            val listing = runCatching { http.get(url, headers, LIST_TIMEOUT_MS) }.getOrNull()
-            return when {
-                listing == null -> {
-                    false
-                }
-
-                listing.code in OK_RANGE -> {
-                    true
-                }
-
-                listing.code !in NO_SUCH_ENDPOINT -> {
-                    false
-                }
-
-                else -> {
-                    val ping = listOf(ChatMessage("user", PING_TEXT))
-                    viaProvider(provider, provider.models.firstOrNull().orEmpty(), ping, PING_TIMEOUT_S).ok
-                }
-            }
-        }
-
-        /**
-         * The provider [choice] names (null for the phone's own path), after waking the embedded
-         * model when that is the one chosen, with why it could not be woken and how to fit the
-         * conversation to it: the embedded models have small windows and some cannot see pictures
-         * (a picture's OCR text is already in the message, so dropping the image loses little).
-         */
+        @Suppress("ReturnCount")
         private suspend fun prepare(choice: ModelChoice): Prepared {
-            val providers = settings.providers.first()
-            val provider = if (choice.onDevice) null else providers.firstOrNull { it.id == choice.providerId }
-            val onPhone = provider?.takeIf { LocalModels.isLocal(it) }
-            val model = onPhone?.let { choice.model.ifBlank { it.models.firstOrNull().orEmpty() } }
-            val notReady = model?.let { local.wake(it) }
-            val spec = model?.takeIf { notReady == null }?.let { local.spec(it) }
-            // The whole history is stored; what is sent is cut to the model's window, oldest turns first.
-            val named = choice.model.ifBlank { provider?.models?.firstOrNull().orEmpty() }
-            val window = spec?.contextSize ?: ContextBudget.window(provider, named)
+            val provider = settings.providers.first().firstOrNull { LocalModels.isLocal(it) }
+            val identity: (List<ChatMessage>) -> List<ChatMessage> = { it }
+            if (provider == null) return Prepared(null, LOCAL_MODEL_MISSING, identity)
+
+            val model = if (LocalModels.isLocal(choice.providerId) && choice.model.isNotBlank()) {
+                choice.model
+            } else {
+                provider.models.firstOrNull().orEmpty()
+            }
+            if (model.isBlank()) return Prepared(provider, LOCAL_MODEL_MISSING, identity)
+            if (model !in provider.models) return Prepared(provider, LOCAL_MODEL_NOT_INSTALLED, identity)
+
+            val notReady = local.wake(model)
+            val spec = model.takeIf { notReady == null }?.let { local.spec(it) }
+            val window = spec?.contextSize ?: provider.modelContexts[model] ?: ContextBudget.window(provider, model)
             val blind = spec != null && spec.mmproj == null
             val shape: (List<ChatMessage>) -> List<ChatMessage> = { messages ->
                 val seen = if (blind) messages.map { it.copy(images = emptyList()) } else messages
                 ContextBudget.fit(seen, window)
             }
-            val timeout: (Int) -> Int = if (onPhone == null) { s -> s } else { s -> maxOf(s, LOCAL_TIMEOUT_S) }
-            return Prepared(provider, notReady, shape, timeout)
+            return Prepared(
+                provider.copy(
+                    kind = ProviderKind.OPENAI,
+                    baseUrl = ServerLaunch.BASE_URL,
+                    apiKey = "",
+                    models = listOf(model),
+                ),
+                notReady,
+                shape,
+            ) { seconds -> maxOf(seconds, LOCAL_TIMEOUT_S) }
         }
 
+        // Guard clauses keep transport and model checks explicit and fail closed.
+        @Suppress("ReturnCount")
         private fun viaProvider(
             provider: ModelProvider,
             model: String,
             messages: List<ChatMessage>,
             timeoutS: Int,
         ): ChatApiResult {
+            if (!isLocalTransport(provider)) return ChatApiResult(ok = false, error = OFFLINE_ONLY)
             val chosen = model.ifBlank { provider.models.firstOrNull().orEmpty() }
-            if (chosen.isBlank()) return ChatApiResult(ok = false, error = "服务商「${provider.name}」没有可用模型")
+            if (chosen.isBlank()) return ChatApiResult(ok = false, error = LOCAL_MODEL_MISSING)
             val body = ProviderRequests.body(provider.kind, chosen, messages.map { toApi(it) })
             val sent =
                 runCatching {
@@ -452,6 +420,12 @@ class ModelGateway
             )
         }
 
+        private fun isLocalTransport(provider: ModelProvider): Boolean =
+            LocalModels.isLocal(provider) &&
+                provider.kind == ProviderKind.OPENAI &&
+                provider.baseUrl == ServerLaunch.BASE_URL &&
+                provider.apiKey.isBlank()
+
         private fun toApi(message: ChatMessage): ApiMessage =
             ApiMessage(
                 role = message.role,
@@ -465,27 +439,15 @@ class ModelGateway
             return ImageData(mime, Base64.encodeToString(bytes, Base64.NO_WRAP))
         }
 
-        /** The on-device path is text only: images become a placeholder the model can acknowledge. */
-        private fun flatten(message: ChatMessage): String =
-            if (message.images.isEmpty()) {
-                message.text
-            } else {
-                (listOf(message.text) + message.images.map { "[图片：${it.name}]" })
-                    .filter { it.isNotBlank() }
-                    .joinToString("\n")
-            }
-
         private companion object {
             const val DEFAULT_TIMEOUT_S = 45
 
             /** The on-device model may read a 2 000-token prompt for over a minute on an older phone. */
             const val LOCAL_TIMEOUT_S = 300
             const val MS_PER_S = 1000
-            const val LIST_TIMEOUT_MS = 20_000
-            const val ERROR_PREVIEW = 200
-            const val PING_TEXT = "hi"
-            const val PING_TIMEOUT_S = 20
+            const val LOCAL_MODEL_MISSING = "没有可用的本机模型。请先下载并安装 GGUF 模型。"
+            const val LOCAL_MODEL_NOT_INSTALLED = "所选本机模型不可用，请在本机模型设置中重新安装。"
+            const val OFFLINE_ONLY = "GoBal Offline 仅允许使用本机模型，不支持云端服务商。"
             val OK_RANGE = 200..299
-            val NO_SUCH_ENDPOINT = setOf(404, 405)
         }
     }

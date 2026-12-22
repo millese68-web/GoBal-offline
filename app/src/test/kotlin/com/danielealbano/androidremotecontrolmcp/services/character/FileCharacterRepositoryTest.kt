@@ -75,7 +75,9 @@ class FileCharacterRepositoryTest {
             assertFalse(a.hasAvatar)
             assertNull(repo.avatarFile(a.id))
             assertEquals(listOf(b, a), repo.characters.value)
-            val reloaded = repo().also { it.load() }
+            val reloaded =
+                repo()
+                    .also { it.load() }
             assertEquals(listOf(b, a), reloaded.characters.value)
         }
 
@@ -85,7 +87,12 @@ class FileCharacterRepositoryTest {
             val repo = repo()
             val card = repo.import(json("小夏")).getOrThrow()
             repo.setActive(card.id)
-            assertEquals(card.id, repo().also { it.load() }.activeId.value)
+            assertEquals(
+                card.id,
+                repo()
+                    .also { it.load() }
+                    .activeId.value,
+            )
             repo.setActive("unknown")
             assertNull(repo.activeId.value)
             repo.setActive(card.id)
@@ -148,14 +155,21 @@ class FileCharacterRepositoryTest {
             now = 4_000L
             repo.setActive(a.id)
             assertEquals(listOf(a.id, c.id, b.id), repo.characters.value.map { it.id })
-            assertEquals(4_000L, repo.characters.value.first().selectedAt)
+            assertEquals(
+                4_000L,
+                repo.characters.value
+                    .first()
+                    .selectedAt,
+            )
 
             now = 5_000L
             repo.setActive(b.id)
             repo.setActive(null)
             assertEquals(listOf(b.id, a.id, c.id), repo.characters.value.map { it.id })
 
-            val again = repo().also { it.load() }
+            val again =
+                repo()
+                    .also { it.load() }
             assertEquals(listOf(b.id, a.id, c.id), again.characters.value.map { it.id })
             assertNull(again.activeId.value)
         }

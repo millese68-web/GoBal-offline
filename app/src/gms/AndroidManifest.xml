@@ -1,12 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- Geofencing (gms flavor only): background location + the transition broadcast receiver. -->
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
-
-    <application>
-        <receiver
-            android:name=".services.channel.geofence.GeofenceTransitionReceiver"
-            android:exported="false" />
-    </application>
+    <!-- Offline profile intentionally declares no background location or geofence entry points. -->
 </manifest>

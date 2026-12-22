@@ -49,14 +49,19 @@ class EventChannelService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        when (intent?.action) {
-            ACTION_START -> handleStart()
-            ACTION_STOP -> handleStop()
-            ACTION_GEOFENCE_EVENT -> intent?.let { geofenceController.handleGeofenceIntent(it) }
+        // The offline profile does not connect to external endpoints or start notification,
+        // Wi-Fi, Bluetooth, or geofence listeners.
+        if (intent?.action == ACTION_STOP) {
+            handleStop()
+        } else {
+            _serviceStatus.value = ChannelConnectionStatus.Idle
+            stopSelf(startId)
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
+    // Retained but unreachable: external event channels are disabled in the offline-only profile.
+    @Suppress("UnusedPrivateMember")
     private fun handleStart() {
         createNotificationChannel()
         val notification = buildForegroundNotification()

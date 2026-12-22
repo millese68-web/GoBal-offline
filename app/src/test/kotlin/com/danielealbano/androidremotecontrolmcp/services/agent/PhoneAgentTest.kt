@@ -5,7 +5,6 @@ import com.danielealbano.androidremotecontrolmcp.services.chat.ChatMessage
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -180,51 +179,15 @@ class PhoneAgentTest {
         }
 
     @Test
-    fun `a saved skill that fits is replayed without asking the model`() =
+    fun `the model opens an app and scrolls, while successful tasks are not archived as skills`() =
         runTest {
-            phone.skillRun = "status: done\nsteps: 7"
+            says(open, """{"action":"scroll","args":{"direction":"down"}}""", done)
             val outcome = run()
             assertEquals(RunStatus.DONE, outcome.status)
-            assertTrue(asked.isEmpty())
-            assertEquals(listOf(AgentStep("重放技能")), events.steps)
-            assertEquals("帮我点一杯蜜雪冰城", (phone.called("skill_run").single()["utterance"] as JsonPrimitive).content)
-            assertTrue(phone.called("task_begin").isEmpty())
-        }
-
-    @Test
-    fun `a skill that stops for the user hands the task over`() =
-        runTest {
-            phone.skillRun = "status: handed_over\n到了提交订单"
-            assertEquals(AgentOutcome(RunStatus.HANDED_OVER, "到了提交订单"), run())
-        }
-
-    @Test
-    fun `a skill that breaks part-way is carried on by the model from the current screen`() =
-        runTest {
-            phone.skillRun = "status: failed\nstopped at step 3: 找不到「搜索」"
-            says(done)
-            assertEquals(RunStatus.DONE, run().status)
-            val request = asked.single()[1].text
-            assertTrue(request.contains("找不到「搜索」"))
-            assertTrue(request.contains("Carry on from the current screen"))
-            assertFalse(events.steps.first().ok)
-        }
-
-    @Test
-    fun `the model opens an app, taps, and finishing archives the task`() =
-        runTest {
-            phone.taskEnd = "archived: 点{{店名}}外卖\nSaved."
-            says(open, """{"action":"click_node","args":{"node_id":"n1"}}""", done)
-            val outcome = run()
-            assertEquals(AgentOutcome(RunStatus.DONE, "已经加到购物车"), outcome)
-            assertEquals(listOf("打开「美团」", "点「美团」"), events.steps.map { it.label })
-            assertEquals("点{{店名}}外卖", events.archivedAs)
-            assertEquals(listOf("com.sankuai.meituan"), gated)
-            assertEquals(listOf(true, false), events.waiting)
-            val end = phone.called("task_end").single()
-            assertEquals("true", (end["success"] as JsonPrimitive).content)
-            assertEquals("蜜雪冰城", (end["params"]!!.jsonObject["店名"] as JsonPrimitive).content)
-            assertEquals("帮我点一杯蜜雪冰城", (phone.called("task_begin").single()["goal"] as JsonPrimitive).content)
+            assertEquals(1, phone.called("open_app").size)
+            assertEquals(1, phone.called("scroll").size)
+            assertEquals("", events.archivedAs)
+            assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
         }
 
     @Test
@@ -232,7 +195,7 @@ class PhoneAgentTest {
         runTest {
             says(open, done)
             run()
-            assertEquals(1, phone.called("get_screen_state").size)
+            assertEquals(2, phone.called("get_screen_state").size)
             val afterOpen = asked[1].last().text
             assertTrue(afterOpen.startsWith("Result of open_app: ok"))
             assertTrue(afterOpen.contains("n1\tTextView\t美团"))
@@ -241,56 +204,40 @@ class PhoneAgentTest {
     @Test
     fun `only the newest screen is sent in full`() =
         runTest {
-            says(open, """{"action":"click_node","args":{"node_id":"n1"}}""", done)
+            says(open, """{"action":"scroll","args":{"direction":"down"}}""", done)
             run()
             val last = asked.last()
             val observations = last.filter { it.role == "user" }.drop(1)
-            assertTrue(observations.first().text.contains("(an earlier screen, omitted)"))
-            assertFalse(observations.first().text.contains("TextView"))
-            assertTrue(observations.last().text.contains("TextView"))
+            assertTrue(observations.first().text
+                .contains("(an earlier screen, omitted)"))
+            assertFalse(observations.first().text
+                .contains("TextView"))
+            assertTrue(observations.last().text
+                .contains("TextView"))
         }
 
     @Test
-    fun `it stops before a payment and never taps the button`() =
-        runTest {
-            phone.screenText = FakePhone.screen("com.sankuai.meituan", "p1" to "提交订单 ¥15")
-            says("""{"action":"get_screen_state","args":{}}""", """{"action":"click_node","args":{"node_id":"p1"}}""")
-            val outcome = run()
-            assertEquals(RunStatus.HANDED_OVER, outcome.status)
-            assertTrue(outcome.result.contains("付款"))
-            assertTrue(phone.called("click_node").isEmpty())
-            assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
-        }
-
-    @Test
-    fun `a pay button whose words sit on a child control is still not tapped`() =
-        runTest {
-            phone.screenText =
-                FakePhone.window(
-                    "APPLICATION",
-                    "com.sankuai.meituan",
-                    focused = true,
-                    listOf(
-                        "b1\tViewGroup\t-\t-\tsubmit\t0,0,10,10\ton,clk",
-                        "t1\tTextView\t去支付\t-\t-\t0,0,10,10\ton",
-                        "o1\tTextView\t备注\t-\t-\t0,0,10,10\ton,clk",
-                    ),
-                    "b1\n  t1\no1",
-                )
-            says("""{"action":"get_screen_state","args":{}}""", """{"action":"click_node","args":{"node_id":"b1"}}""")
-            val outcome = run()
-            assertEquals(RunStatus.HANDED_OVER, outcome.status)
-            assertTrue(outcome.result.contains("去支付"))
-            assertTrue(phone.called("click_node").isEmpty())
-        }
-
-    @Test
-    fun `taps by coordinate and arbitrary links are not on offer`() {
-        assertFalse("swipe" in PhoneAgent.OFFERED)
-        assertFalse("tap" in PhoneAgent.OFFERED)
-        assertFalse("long_press" in PhoneAgent.OFFERED)
-        assertFalse("open_uri" in PhoneAgent.OFFERED)
-        assertFalse("press_key" in PhoneAgent.OFFERED)
+    fun `destructive and interactive tools are not on offer`() {
+        val forbidden =
+            setOf(
+                "click_node",
+                "tap_node",
+                "long_click_node",
+                "tap_text",
+                "type_append_text",
+                "type_insert_text",
+                "type_replace_text",
+                "type_clear_text",
+                "vault_fill",
+                "system_autofill",
+                "swipe",
+                "open_uri",
+                "skill_run",
+                "vault_list_slots",
+            )
+        assertTrue(forbidden.intersect(PhoneAgent.OFFERED).isEmpty())
+        assertTrue("scroll" in PhoneAgent.OFFERED)
+        assertTrue("get_screen_state" in PhoneAgent.OFFERED)
     }
 
     @Test
@@ -305,15 +252,13 @@ class PhoneAgentTest {
         }
 
     @Test
-    fun `a captcha that stays through the cooldowns is handed to the user, and nothing on it is tapped`() =
+    fun `a captcha is handed to the user before any navigation action`() =
         runTest {
             phone.screenText = FakePhone.screen("com.sankuai.meituan", "c1" to "请向右滑动滑块验证")
-            val scroll = """{"action":"scroll","args":{}}"""
-            says(open, scroll, scroll, """{"action":"click_node","args":{"node_id":"c1"}}""")
+            says("""{"action":"scroll","args":{"direction":"down"}}""")
             val outcome = run()
             assertEquals(RunStatus.HANDED_OVER, outcome.status)
-            assertTrue(phone.called("click_node").isEmpty())
-            assertEquals(2, phone.called("close_app").size)
+            assertTrue(phone.called("scroll").isEmpty())
         }
 
     @Test
@@ -383,7 +328,8 @@ class PhoneAgentTest {
             val outcome = run("看看今天的拼好饭")
             assertEquals(RunStatus.FAILED, outcome.status)
             assertEquals(PhoneAgent.MAX_STEPS + 3 * 12, asked.size)
-            assertTrue(asked[1].last().text.contains("Plan saved"))
+            assertTrue(asked[1].last().text
+                .contains("Plan saved"))
             val board = asked[2].last().text
             assertTrue(board.contains("[now] 1. 打开美团，看到首页"))
             assertTrue(board.contains("[todo] 2. 进入拼好饭，看到商品列表"))
@@ -434,21 +380,6 @@ class PhoneAgentTest {
         }
 
     @Test
-    fun `tapping by words is on offer, and words that pay are never tapped that way either`() =
-        runTest {
-            says(
-                open,
-                """{"action":"tap_text","args":{"text":"饮品甜点"}}""",
-                """{"action":"tap_text","args":{"text":"去支付"}}""",
-            )
-            val outcome = run()
-            assertEquals(RunStatus.HANDED_OVER, outcome.status)
-            assertTrue(outcome.result.contains("去支付"))
-            assertEquals(listOf("饮品甜点"), phone.called("tap_text").map { (it["text"] as JsonPrimitive).content })
-            assertTrue(events.steps.any { it.label == "点「饮品甜点」" })
-        }
-
-    @Test
     fun `a lookup is saved to end in a reading, with the detours the model names left out`() =
         runTest {
             says(
@@ -464,45 +395,26 @@ class PhoneAgentTest {
         }
 
     @Test
-    fun `a task that went well but could not be saved as a skill shows why`() =
+    fun `the reading begins once, notes persist, and scroll stays available`() =
         runTest {
-            phone.taskEnd = "没有存成技能：这次用了重放做不到的操作：左右滑动"
-            says(open, done)
-            assertEquals(RunStatus.DONE, run().status)
-            assertEquals(AgentStep("没有存成技能：这次用了重放做不到的操作：左右滑动", ok = false), events.steps.last())
-            assertEquals("", events.archivedAs)
-        }
-
-    @Test
-    fun `the saved skill ends where the reading began, and the prompt says a list price is a starting price`() =
-        runTest {
-            phone.results["task_status"] = ToolReply("goal: 看看拼好饭; steps: 2\n1. 打开美团\n2. 点「拼好饭」")
+            phone.results["task_status"] = ToolReply("goal: 看看拼好饭; steps: 2\n1. 打开美团\n2. 列表")
             says(
                 open,
                 """{"action":"note","args":{"text":"冰粉 ¥1.9 起"}}""",
-                """{"action":"tap_text","args":{"text":"冰粉"}}""",
+                """{"action":"scroll","args":{"direction":"down"}}""",
                 """{"action":"note","args":{"text":"冰粉：小份 ¥1.9，大份 ¥4.9"}}""",
                 done,
             )
             run("看看拼好饭")
-            assertEquals("2", (phone.called("task_end").single()["keep"] as JsonPrimitive).content)
             assertEquals(1, phone.called("task_status").size)
             assertTrue(
                 asked
                     .first()
                     .first()
                     .text
-                    .contains("only the lowest of several options"),
+                    .contains("READ-ONLY MODE"),
             )
-        }
-
-    @Test
-    fun `what is opened after a replayed lookup does not change the saved skill`() =
-        runTest {
-            phone.skillRun = "status: done\nskill: 看看拼好饭\nsteps: 2/2\nmessage: 完成\nthen_read: true"
-            says("""{"action":"tap_text","args":{"text":"冰粉"}}""", done)
-            run("看看拼好饭")
-            assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
+            assertEquals(1, phone.called("scroll").size)
         }
 
     @Test
@@ -529,22 +441,10 @@ class PhoneAgentTest {
         }
 
     @Test
-    fun `a replayed lookup is read by the model and is not recorded over`() =
+    fun `repeating the same navigation action brings a loop hint`() =
         runTest {
-            phone.skillRun = "status: done\nskill: 看看今天的拼好饭\nsteps: 2/2\nmessage: 完成\nthen_read: true"
-            says(look, """{"action":"done","args":{"ok":true,"summary":"今天有柠檬水"}}""")
-            val outcome = run("看看今天的拼好饭")
-            assertEquals(AgentOutcome(RunStatus.DONE, "今天有柠檬水"), outcome)
-            assertTrue(asked.first()[1].text.contains("A saved skill for this request has just been replayed"))
-            assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
-            assertEquals("", events.archivedAs)
-        }
-
-    @Test
-    fun `tapping the same control again and again brings a hint to tap by words`() =
-        runTest {
-            val tap = """{"action":"click_node","args":{"node_id":"n1"}}"""
-            says(tap, look, tap, look, tap)
+            val scroll = """{"action":"scroll","args":{"direction":"down"}}"""
+            says(scroll, look, scroll, look, scroll)
             run()
             val said = asked.flatMap { messages -> messages.map { it.text } }
             assertTrue(said.any { it.contains("Harness: " + Planner.CIRCLING) })
@@ -556,15 +456,16 @@ class PhoneAgentTest {
             says(open, done)
             events.notes += "要少冰"
             run()
-            assertTrue(asked.first()[1].text.contains("The user adds: 要少冰"))
+            assertTrue(asked.first()[1].text
+                .contains("The user adds: 要少冰"))
             assertTrue(events.notes.isEmpty())
         }
 
     @Test
-    fun `a failed tool call is shown as a failed step and the model sees why`() =
+    fun `a failed scroll is shown as a failed step and the model sees why`() =
         runTest {
-            phone.results["click_node"] = ToolReply("ACTION_CLICK failed on node n1", isError = true)
-            says("""{"action":"click_node","args":{"node_id":"n1"}}""", done)
+            phone.results["scroll"] = ToolReply("scroll failed", isError = true)
+            says("""{"action":"scroll","args":{"direction":"down"}}""", done)
             run()
             assertFalse(events.steps.single().ok)
             assertTrue(
@@ -572,90 +473,38 @@ class PhoneAgentTest {
                     .last()
                     .last()
                     .text
-                    .contains("ACTION_CLICK failed"),
+                    .contains("scroll failed"),
             )
         }
 
     @Test
-    fun `a control that is not on the screen is not acted on, and the model is shown the screen`() =
-        runTest {
-            says("""{"action":"click_node","args":{"node_id":"n9"}}""", done)
-            assertEquals(RunStatus.DONE, run().status)
-            assertTrue(phone.called("click_node").isEmpty())
-            val told =
-                asked
-                    .last()
-                    .last()
-                    .text
-            assertTrue(told.contains("no control n9"))
-            assertTrue(told.contains("n1\tTextView\t美团"))
-        }
-
-    @Test
-    fun `a pay button in a window of its own, such as a bottom sheet, is seen`() =
-        runTest {
-            val button = "p1\tButton\t确认支付\t-\t-\t0,0,9,9\ton,clk"
-            val sheet = FakePhone.window("APPLICATION", "com.sankuai.meituan", false, listOf(button), "p1")
-            phone.screenText = FakePhone.screen("com.sankuai.meituan", "o1" to "订单详情", more = sheet)
-            says("""{"action":"click_node","args":{"node_id":"p1"}}""")
-            assertEquals(RunStatus.HANDED_OVER, run().status)
-            assertTrue(phone.called("click_node").isEmpty())
-        }
-
-    @Test
-    fun `typing into a pay button, which would click it first, is refused like a tap`() =
-        runTest {
-            phone.screenText = FakePhone.screen("com.sankuai.meituan", "p1" to "提交订单")
-            says("""{"action":"type_append_text","args":{"node_id":"p1","text":"x"}}""")
-            assertEquals(RunStatus.HANDED_OVER, run().status)
-            assertTrue(phone.called("type_append_text").isEmpty())
-            says("""{"action":"type_clear_text","args":{"node_id":"p1"}}""")
-            assertEquals(RunStatus.HANDED_OVER, run().status)
-            assertTrue(phone.called("type_clear_text").isEmpty())
-        }
-
-    @Test
-    fun `a button that became a pay button after the model looked is not tapped`() =
-        runTest {
-            phone.screenText = FakePhone.screen("com.sankuai.meituan", "p1" to "加载中")
-            phone.screenAfterFirstRead = FakePhone.screen("com.sankuai.meituan", "p1" to "去支付 ¥15")
-            says(look, """{"action":"click_node","args":{"node_id":"p1"}}""")
-            assertEquals(RunStatus.HANDED_OVER, run().status)
-            assertTrue(phone.called("click_node").isEmpty())
-        }
-
-    @Test
-    fun `a pay button on a later page of a long screen is found there`() =
-        runTest {
-            val more = "note:more nodes available — call get_screen_state with cursor \"s9.2\" to continue."
-            phone.screenText = FakePhone.screen("com.sankuai.meituan", "o1" to "订单详情") + "\n" + more
-            phone.pages["s9.2"] = FakePhone.screen("com.sankuai.meituan", "p2" to "立即支付")
-            says("""{"action":"click_node","args":{"node_id":"p2"}}""")
-            assertEquals(RunStatus.HANDED_OVER, run().status)
-            assertTrue(phone.called("click_node").isEmpty())
-        }
-
-    @Test
-    fun `an app the task wanders into without being allowed stops it there`() =
+    fun `an app the task wanders into without being allowed stops before scrolling it`() =
         runTest {
             denied += "com.eg.pay"
             phone.screenAfterFirstRead = FakePhone.screen("com.eg.pay", "x1" to "收银台")
-            says(look, """{"action":"scroll","args":{}}""", """{"action":"scroll","args":{}}""")
+            says(look, """{"action":"scroll","args":{"direction":"down"}}""")
             val outcome = run()
             assertEquals(RunStatus.STOPPED, outcome.status)
             assertTrue(outcome.result.contains("com.eg.pay"))
-            assertEquals(1, phone.called("scroll").size)
+            assertTrue(phone.called("scroll").isEmpty())
         }
 
     @Test
-    fun `a saved skill is not replayed into an app the user does not allow`() =
+    fun `saved skills are not replayed and do not appear in the model prompt`() =
         runTest {
-            allowApps = false
-            phone.skillOpens = listOf("com.sankuai.meituan")
             phone.skillRun = "status: done"
-            assertEquals(RunStatus.STOPPED, run().status)
+            phone.skillOpens = listOf("com.sankuai.meituan")
+            says(done)
+            assertEquals(RunStatus.DONE, run().status)
             assertTrue(phone.called("skill_run").isEmpty())
-            assertTrue(phone.called("task_end").isEmpty())
+            assertFalse(
+                asked
+                    .first()
+                    .first()
+                    .text
+                    .contains("点{{店名}}外卖"),
+            )
+            assertEquals("false", (phone.called("task_end").single()["success"] as JsonPrimitive).content)
         }
 
     @Test
@@ -673,5 +522,47 @@ class PhoneAgentTest {
         runTest {
             says("一", look, "二", look, "三", look, done)
             assertEquals(RunStatus.DONE, run().status)
+        }
+
+    @Test
+    fun `scroll requires approval for the actual foreground app`() =
+        runTest {
+            phone.screenText = FakePhone.screen("com.sankuai.meituan", "n1" to "订单列表")
+            allowApps = false
+            says("""{"action":"scroll","args":{"direction":"down"}}""")
+            val outcome = run()
+            assertEquals(RunStatus.STOPPED, outcome.status)
+            assertTrue(phone.called("scroll").isEmpty())
+            assertTrue("com.sankuai.meituan" in gated)
+        }
+
+    @Test
+    fun `unknown foreground package fails closed before scrolling`() =
+        runTest {
+            phone.screenText = "screen:unknown"
+            says("""{"action":"scroll","args":{"direction":"down"}}""")
+            val outcome = run()
+            assertEquals(RunStatus.STOPPED, outcome.status)
+            assertTrue(outcome.result.contains("前台应用"))
+            assertTrue(phone.called("scroll").isEmpty())
+        }
+
+    @Test
+    fun `click and type tool calls are rejected before reaching the phone`() =
+        runTest {
+            says(
+                """{"action":"click_node","args":{"node_id":"n1"}}""",
+                """{"action":"type_append_text","args":{"node_id":"n1","text":"submit"}}""",
+                done,
+            )
+            assertEquals(RunStatus.DONE, run().status)
+            assertTrue(phone.called("click_node").isEmpty())
+            assertTrue(phone.called("type_append_text").isEmpty())
+            assertTrue(asked.any {
+                it.last().text.contains("no tool named click_node")
+            })
+            assertTrue(asked.any {
+                it.last().text.contains("no tool named type_append_text")
+            })
         }
 }
