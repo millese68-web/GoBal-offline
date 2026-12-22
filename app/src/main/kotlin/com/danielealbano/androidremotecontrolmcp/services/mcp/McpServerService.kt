@@ -113,26 +113,18 @@ class McpServerService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        startForeground(NOTIFICATION_ID, createNotification())
-
-        when (intent?.action) {
-            ACTION_STOP -> {
-                stopSelf()
-                return START_NOT_STICKY
-            }
-
-            ACTION_START, null -> {
-                if (!serverActive.compareAndSet(false, true)) {
-                    Log.w(TAG, "Server already starting or running, ignoring duplicate start request")
-                } else {
-                    coroutineScope.launch {
-                        startServer()
-                    }
-                }
-            }
+        if (intent?.action == ACTION_STOP) {
+            updateStatus(ServerStatus.Stopped)
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
 
-        return START_STICKY
+        // GoBal Offline never exposes the MCP tool server, LAN listener, OAuth routes or tunnels.
+        startForeground(NOTIFICATION_ID, createNotification())
+        updateStatus(ServerStatus.Error(OFFLINE_DISABLED))
+        Log.w(TAG, OFFLINE_DISABLED)
+        stopSelf(startId)
+        return START_NOT_STICKY
     }
 
     @Suppress("TooGenericExceptionCaught", "LongMethod")
@@ -398,6 +390,7 @@ class McpServerService : Service() {
 
     companion object {
         private const val TAG = "MCP:ServerService"
+        private const val OFFLINE_DISABLED = "GoBal Offline 已禁用网络 MCP 服务、远程访问和隧道"
         const val ACTION_START = "com.danielealbano.androidremotecontrolmcp.ACTION_START_MCP_SERVER"
         const val ACTION_STOP = "com.danielealbano.androidremotecontrolmcp.ACTION_STOP_MCP_SERVER"
         const val NOTIFICATION_ID = 1001
