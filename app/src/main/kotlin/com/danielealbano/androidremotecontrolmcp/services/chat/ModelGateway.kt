@@ -122,6 +122,7 @@ class UrlConnectionProviderHttp
             onLine: (String) -> Unit,
         ): HttpReply {
             val conn = URL(request.url).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
             onOpen { conn.disconnect() }
             try {
                 conn.requestMethod = "POST"
@@ -158,6 +159,7 @@ class UrlConnectionProviderHttp
             timeoutMs: Int,
         ): HttpReply {
             val conn = URL(url).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
             try {
                 conn.requestMethod = method
                 conn.connectTimeout = CONNECT_MS
