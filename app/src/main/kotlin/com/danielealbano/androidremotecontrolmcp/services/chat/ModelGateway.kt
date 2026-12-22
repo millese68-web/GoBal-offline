@@ -6,8 +6,6 @@ import com.danielealbano.androidremotecontrolmcp.data.model.ModelProvider
 import com.danielealbano.androidremotecontrolmcp.data.repository.AssistSettingsRepository
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModelGate
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModels
-import com.danielealbano.androidremotecontrolmcp.services.provider.ProviderPresets
-import com.danielealbano.androidremotecontrolmcp.services.remote.RemoteChats
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -239,7 +237,7 @@ class ModelGateway
         private val settings: AssistSettingsRepository,
         private val http: ProviderHttp,
         private val local: LocalModelGate,
-        private val remote: RemoteChats,
+        @Suppress("unused") private val remote: com.danielealbano.androidremotecontrolmcp.services.remote.RemoteChats,
     ) {
         suspend fun chat(
             messages: List<ChatMessage>,
@@ -250,8 +248,8 @@ class ModelGateway
             val provider = prepared.provider
             return when {
                 prepared.notReady != null -> ChatApiResult(ok = false, error = prepared.notReady)
-                provider == null -> loopback.chat(prepared.shape(messages).map { it.role to flatten(it) }, timeoutS)
-                else -> viaProvider(provider, choice.model, prepared.shape(messages), prepared.timeout(timeoutS))
+                provider == null -> ChatApiResult(ok = false, error = OFFLINE_ONLY)
+                else -> viaProvider(provider, provider.models.firstOrNull().orEmpty(), prepared.shape(messages), prepared.timeout(timeoutS))
             }
         }
 
@@ -274,14 +272,12 @@ class ModelGateway
                 }
 
                 provider == null -> {
-                    val whole = loopback.chat(prepared.shape(messages).map { it.role to flatten(it) }, timeoutS)
-                    if (whole.ok) onDelta(whole.content)
-                    whole
+                    ChatApiResult(ok = false, error = OFFLINE_ONLY)
                 }
 
                 else -> {
                     val fitted = prepared.shape(messages)
-                    streamViaProvider(provider, choice.model, fitted, prepared.timeout(timeoutS), onDelta)
+                    streamViaProvider(provider, provider.models.firstOrNull().orEmpty(), fitted, prepared.timeout(timeoutS), onDelta)
                 }
             }
         }
@@ -391,7 +387,7 @@ class ModelGateway
                 val seen = if (blind) messages.map { it.copy(images = emptyList()) } else messages
                 ContextBudget.fit(seen, window)
             }
-            return Prepared(provider, notReady, shape) { seconds -> maxOf(seconds, LOCAL_TIMEOUT_S) }
+            return Prepared(provider.copy(models = listOf(model)), notReady, shape) { seconds -> maxOf(seconds, LOCAL_TIMEOUT_S) }
         }
 
         private fun viaProvider(
