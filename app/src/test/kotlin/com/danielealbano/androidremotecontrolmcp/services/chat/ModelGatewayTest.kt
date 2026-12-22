@@ -60,10 +60,10 @@ class ModelGatewayTest {
             assertEquals(300_000, http.calls.single().timeoutMs)
             coVerify { local.wake("glm-edge-4b-chat") }
         }
-    
-        @Test
-        fun `cloud model choice is ignored and local model is pinned`() =
-            runTest {
+
+    @Test
+    fun `cloud model choice is ignored and local model is pinned`() =
+        runTest {
             readyLocalModel()
             localReply("本机")
             val result = gateway.chat(turns, ModelChoice("cloud", "cloud-model"))
@@ -74,10 +74,10 @@ class ModelGatewayTest {
             assertEquals(null, call.headers["Authorization"])
             assertTrue(call.body.contains("\"model\":\"glm-edge-4b-chat\""))
         }
-    
-        @Test
-        fun `stored local provider metadata cannot redirect requests off device`() =
-            runTest {
+
+    @Test
+    fun `stored local provider metadata cannot redirect requests off device`() =
+        runTest {
             readyLocalModel()
             localReply("本机")
             val alteredLocal = localProvider.copy(
@@ -87,14 +87,14 @@ class ModelGatewayTest {
             )
             val alteredSettings = mockk<AssistSettingsRepository> {
                 every { providers } returns flowOf(listOf(alteredLocal))
+            }
+            val alteredGateway = ModelGateway(alteredSettings, http, local)
+            val result = alteredGateway.chat(turns, ModelChoice(LocalModels.PROVIDER_ID, "glm-edge-4b-chat"))
+            assertTrue(result.ok)
+            assertEquals("本机", result.content)
+            assertEquals("${ServerLaunch.BASE_URL}/chat/completions", http.calls.single().url)
+            assertEquals(null, http.calls.single().headers["Authorization"])
         }
-        val alteredGateway = ModelGateway(alteredSettings, http, local)
-        val result = alteredGateway.chat(turns, ModelChoice(LocalModels.PROVIDER_ID, "glm-edge-4b-chat"))
-        assertTrue(result.ok)
-        assertEquals("本机", result.content)
-        assertEquals("${ServerLaunch.BASE_URL}/chat/completions", http.calls.single().url)
-        assertEquals(null, http.calls.single().headers["Authorization"])
-    }
 
     @Test
     fun `unknown provider is forced onto the installed local model`() =
@@ -106,20 +106,20 @@ class ModelGatewayTest {
             assertEquals("本机", result.content)
             assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
         }
-    
-        @Test
-        fun `missing local model fails closed without loopback or provider network`() =
-            runTest {
+
+    @Test
+    fun `missing local model fails closed without loopback or provider network`() =
+        runTest {
             val noLocalSettings = mockk<AssistSettingsRepository> {
                 every { providers } returns flowOf(listOf(cloud))
+            }
+            val noLocalGateway = ModelGateway(noLocalSettings, http, local)
+            val result = noLocalGateway.chat(turns, ModelChoice("cloud", "cloud-model"))
+            assertFalse(result.ok)
+            assertTrue(result.error.contains("本机模型"))
+            assertTrue(http.calls.isEmpty())
+            coVerify(exactly = 0) { local.wake(any()) }
         }
-        val noLocalGateway = ModelGateway(noLocalSettings, http, local)
-        val result = noLocalGateway.chat(turns, ModelChoice("cloud", "cloud-model"))
-        assertFalse(result.ok)
-        assertTrue(result.error.contains("本机模型"))
-        assertTrue(http.calls.isEmpty())
-        coVerify(exactly = 0) { local.wake(any()) }
-    }
 
     @Test
     fun `local model startup failure is returned without trying another backend`() =
@@ -130,45 +130,45 @@ class ModelGatewayTest {
             assertEquals("内存不够", result.error)
             assertTrue(http.calls.isEmpty())
         }
-    
-        @Test
-        fun `cloud provider listing and probe are blocked without network calls`() =
-            runTest {
+
+    @Test
+    fun `cloud provider listing and probe are blocked without network calls`() =
+        runTest {
             assertTrue(gateway.listModels(cloud).isFailure)
             assertFalse(gateway.probe(cloud))
             assertTrue(http.calls.isEmpty())
         }
-    
-        @Test
-        fun `local model listing is read from installed local provider metadata`() =
-            runTest {
+
+    @Test
+    fun `local model listing is read from installed local provider metadata`() =
+        runTest {
             val models = gateway.listModels(localProvider).getOrThrow()
             assertEquals(listOf(ModelInfo("glm-edge-4b-chat", 3072)), models)
             assertTrue(http.calls.isEmpty())
         }
-    
-        @Test
-        fun `local probe checks installed files and does not load model`() =
-            runTest {
+
+    @Test
+    fun `local probe checks installed files and does not load model`() =
+        runTest {
             every { local.installed("glm-edge-4b-chat") } returns true
             assertTrue(gateway.probe(localProvider))
             assertTrue(http.calls.isEmpty())
             coVerify(exactly = 0) { local.wake(any()) }
         }
-    
-        @Test
-        fun `local wake failure sends no HTTP request`() =
-            runTest {
+
+    @Test
+    fun `local wake failure sends no HTTP request`() =
+        runTest {
             coEvery { local.wake(any()) } returns "模型文件不完整"
             val result = gateway.chat(turns, ModelChoice(LocalModels.PROVIDER_ID, "glm-edge-4b-chat"))
             assertFalse(result.ok)
             assertEquals("模型文件不完整", result.error)
             assertTrue(http.calls.isEmpty())
         }
-    
-        @Test
-        fun `text only local model drops image payload and fits context window`() =
-            runTest {
+
+    @Test
+    fun `text only local model drops image payload and fits context window`() =
+        runTest {
             coEvery { local.wake(any()) } returns null
             every { local.spec("glm-edge-4b-chat") } returns LocalModelCatalog.GLM_EDGE_4B
             localReply("好")
@@ -181,10 +181,10 @@ class ModelGatewayTest {
             assertFalse(body.contains("第1句话"))
             assertTrue(body.contains("看图"))
         }
-    
-        @Test
-        fun `streaming local model returns deltas and never uses cloud host`() =
-            runTest {
+
+    @Test
+    fun `streaming local model returns deltas and never uses cloud host`() =
+        runTest {
             readyLocalModel()
             http.lines = listOf(
                 """data: {"choices":[{"delta":{"content":"你"}}]}""",
@@ -199,29 +199,29 @@ class ModelGatewayTest {
             assertEquals("你好", result.content)
             assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
         }
-    
-        private class FakeHttp : ProviderHttp {
-            data class Call(
-                val url: String,
-                val headers: Map<String, String>,
-                val body: String,
-                val timeoutMs: Int = 0,
-            )
-    
-            var reply = HttpReply(200, "{}")
-            var lines: List<String> = emptyList()
-            val calls = mutableListOf<Call>()
-    
-            override fun stream(
-                url: String,
-                headers: Map<String, String>,
-                body: String,
-                timeoutMs: Int,
-                onLine: (String) -> Unit,
-            ): HttpReply {
-                calls += Call(url, headers, body, timeoutMs)
-                lines.forEach(onLine)
-                return HttpReply(200, "")
+
+    private class FakeHttp : ProviderHttp {
+        data class Call(
+            val url: String,
+            val headers: Map<String, String>,
+            val body: String,
+            val timeoutMs: Int = 0,
+        )
+
+        var reply = HttpReply(200, "{}")
+        var lines: List<String> = emptyList()
+        val calls = mutableListOf<Call>()
+
+        override fun stream(
+            url: String,
+            headers: Map<String, String>,
+            body: String,
+            timeoutMs: Int,
+            onLine: (String) -> Unit,
+        ): HttpReply {
+            calls += Call(url, headers, body, timeoutMs)
+            lines.forEach(onLine)
+            return HttpReply(200, "")
         }
 
         override fun post(
