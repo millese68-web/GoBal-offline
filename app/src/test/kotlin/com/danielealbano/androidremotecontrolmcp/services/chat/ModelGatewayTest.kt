@@ -39,7 +39,8 @@ class ModelGatewayTest {
             models = listOf("glm-edge-4b-chat"),
             modelContexts = mapOf("glm-edge-4b-chat" to 3072),
         )
-    private val settings = mockk<AssistSettingsRepository> {
+    private val settings =
+        mockk<AssistSettingsRepository> {
         every { providers } returns flowOf(listOf(cloud, localProvider))
     }
     private val http = FakeHttp()
@@ -115,7 +116,9 @@ class ModelGatewayTest {
             assertTrue(result.ok)
             assertEquals("本机", result.content)
             assertTrue(
-                http.calls.single().url
+                http.calls
+                    .single()
+                    .url
                     .startsWith(ServerLaunch.BASE_URL),
             )
         }
@@ -186,7 +189,9 @@ class ModelGatewayTest {
             coEvery { local.wake(any()) } returns null
             every { local.spec("glm-edge-4b-chat") } returns LocalModelCatalog.GLM_EDGE_4B
             localReply("好")
-            val picture = java.io.File.createTempFile("pic", ".jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val picture =
+                java.io.File.createTempFile("pic", ".jpg")
+                    .apply { writeBytes(byteArrayOf(1, 2, 3)) }
             val history = (1..400).map { ChatMessage("user", "第${it}句话，说点什么吧") }
             val messages = history + ChatMessage("user", "看图", images = listOf(picture))
             gateway.chat(messages, ModelChoice(LocalModels.PROVIDER_ID, "glm-edge-4b-chat"))
@@ -200,7 +205,8 @@ class ModelGatewayTest {
     fun `streaming local model returns deltas and never uses cloud host`() =
         runTest {
             readyLocalModel()
-            http.lines = listOf(
+            http.lines =
+                listOf(
                 """data: {"choices":[{"delta":{"content":"你"}}]}""",
                 "",
                 """data: {"choices":[{"delta":{"content":"好"}}]}""",
@@ -211,7 +217,12 @@ class ModelGatewayTest {
             assertTrue(result.ok)
             assertEquals(listOf("你", "好"), deltas)
             assertEquals("你好", result.content)
-            assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
+            assertTrue(
+                http.calls
+                    .single()
+                    .url
+                    .startsWith(ServerLaunch.BASE_URL),
+            )
         }
 
     private class FakeHttp : ProviderHttp {
