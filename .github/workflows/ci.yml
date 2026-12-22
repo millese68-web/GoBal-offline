@@ -15,7 +15,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detekt-baseline:
+    name: Generate Detekt baseline from main
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout base branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          submodules: true
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Download pinned speech runtime
+        run: python3 scripts/fetch_sherpa_onnx.py
+
+      - name: Build ngrok-java JAR (required for Gradle classpath)
+        run: |
+          cd vendor/ngrok-java
+          mvn package -pl ngrok-java -DskipTests --global-toolchains toolchains.xml -q
+        env:
+          JAVA_11_HOME: ${{ env.JAVA_HOME }}
+          JAVA_17_HOME: ${{ env.JAVA_HOME }}
+
+      - name: Generate baseline from base branch
+        run: ./gradlew detektBaseline --no-build-cache --rerun-tasks
+
+      - name: Verify baseline was generated
+        run: test -s app/config/detekt/baseline.xml
+
+      - name: Upload base-branch Detekt baseline
+        uses: actions/upload-artifact@v7
+        with:
+          name: detekt-main-baseline
+          path: app/config/detekt/baseline.xml
+          if-no-files-found: error
+          retention-days: 1
+
   lint:
+    name: Lint
+    needs: detekt-baseline
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,11 +104,16 @@ jobs:
           JAVA_11_HOME: ${{ env.JAVA_HOME }}
           JAVA_17_HOME: ${{ env.JAVA_HOME }}
 
-      # Run formatting and verification in separate Gradle invocations to enforce ordering.
-      - name: Format Kotlin sources and verify formatting
-        run: ./gradlew ktlintFormat && ./gradlew ktlintCheck
+      - name: Download base-branch Detekt baseline
+        uses: actions/download-artifact@v7
+        with:
+          name: detekt-main-baseline
+          path: app/config/detekt
 
-      - name: Run detekt
+      - name: Verify Kotlin formatting
+        run: ./gradlew ktlintCheck
+
+      - name: Run detekt against base-branch baseline
         run: ./gradlew clean detekt --no-build-cache --rerun-tasks
 
   test-unit:
