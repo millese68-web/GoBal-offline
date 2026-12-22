@@ -8,12 +8,10 @@ import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModelC
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModelGate
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.LocalModels
 import com.danielealbano.androidremotecontrolmcp.services.localmodel.ServerLaunch
-import com.danielealbano.androidremotecontrolmcp.services.remote.RemoteChats
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -33,16 +31,12 @@ class ModelGatewayTest {
             models = listOf("glm-edge-4b-chat"),
             modelContexts = mapOf("glm-edge-4b-chat" to 3072),
         )
-    private val loopback = mockk<PhoneMcpLoopbackClient>()
     private val settings = mockk<AssistSettingsRepository> {
         every { providers } returns flowOf(listOf(cloud, localProvider))
     }
     private val http = FakeHttp()
-    private val remote = mockk<RemoteChats> {
-        every { handles(any()) } returns false
-    }
     private val local = mockk<LocalModelGate>()
-    private val gateway = ModelGateway(loopback, settings, http, local, remote)
+    private val gateway = ModelGateway(settings, http, local)
     private val turns = listOf(ChatMessage("system", "system"), ChatMessage("user", "hello"))
 
     private fun readyLocalModel() {
@@ -63,7 +57,6 @@ class ModelGatewayTest {
         assertEquals("本机模型", result.content)
         assertEquals("${ServerLaunch.BASE_URL}/chat/completions", http.calls.single().url)
         assertEquals(300_000, http.calls.single().timeoutMs)
-        verify(exactly = 0) { loopback.chat(any(), any()) }
         coVerify { local.wake("glm-edge-4b-chat") }
     }
 
@@ -92,22 +85,11 @@ class ModelGatewayTest {
     }
 
     @Test
-    fun `remote paired computer selection is ignored`() = runTest {
-        readyLocalModel()
-        localReply("本机")
-        every { remote.handles(any()) } returns true
-        val result = gateway.chat(turns, ModelChoice("paired-computer", "remote-model"))
-        assertTrue(result.ok)
-        assertEquals("本机", result.content)
-        assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
-    }
-
-    @Test
     fun `missing local model fails closed without loopback or provider network`() = runTest {
         val noLocalSettings = mockk<AssistSettingsRepository> {
             every { providers } returns flowOf(listOf(cloud))
         }
-        val noLocalGateway = ModelGateway(loopback, noLocalSettings, http, local, remote)
+        val noLocalGateway = ModelGateway(noLocalSettings, http, local)
         val result = noLocalGateway.chat(turns, ModelChoice("cloud", "cloud-model"))
         assertFalse(result.ok)
         assertTrue(result.error.contains("本机模型"))
