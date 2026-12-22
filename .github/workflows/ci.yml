@@ -61,7 +61,7 @@ jobs:
         run: ./gradlew ktlintFormat && ./gradlew ktlintCheck
 
       - name: Run detekt
-        run: ./gradlew detekt
+        run: ./gradlew clean detekt --no-build-cache --rerun-tasks
 
   test-unit:
     name: Unit & Integration Tests
