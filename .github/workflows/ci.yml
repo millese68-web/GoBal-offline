@@ -65,7 +65,6 @@ jobs:
   lint:
     name: Lint
     needs: detekt-baseline
-    name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
