@@ -15,7 +15,6 @@ class TunnelManagerTest {
         runTest {
             manager.start(8080)
             assertEquals(TunnelStatus.Disconnected, manager.tunnelStatus.value)
-
         }
 
     @Test
@@ -24,6 +23,5 @@ class TunnelManagerTest {
             manager.start(8080)
             manager.stop()
             assertEquals(TunnelStatus.Disconnected, manager.tunnelStatus.value)
-
         }
 }
