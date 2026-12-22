@@ -77,9 +77,6 @@ internal class Guards(
     private val gate: AppGate,
     private val events: AgentEvents,
 ) {
-    /** Why the saved skill that fits [goal] may not be replayed, or null. */
-    suspend fun beforeSkill(goal: String): Halt? = refusedApp(tools.skillApps(goal))
-
     /** Why [move] must not be made on [screen], or null. */
     suspend fun before(
         move: AgentMove.Call,
@@ -120,13 +117,6 @@ internal class Guards(
         if (screen.packageName.isBlank()) return Halt(RunStatus.STOPPED, "无法识别当前前台应用，已停止操作")
         return refusedApp(listOf(screen.packageName))
     }
-
-    private fun appsOf(move: AgentMove.Call): List<String> =
-        when (move.tool) {
-            in OPENS -> listOf(move.args.text("package_id"))
-            SkillFirst.SKILL_RUN -> tools.skillApps(move.args.text("name").ifEmpty { move.args.text("utterance") })
-            else -> emptyList()
-        }
 
     private suspend fun refusedApp(apps: List<String>): Halt? {
         val refused = apps.filter { it.isNotEmpty() }.firstOrNull { !allowed(it) } ?: return null
