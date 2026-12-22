@@ -22,7 +22,15 @@ import org.junit.jupiter.api.Test
 
 @DisplayName("ModelGateway offline-only policy")
 class ModelGatewayTest {
-    private val cloud = ModelProvider("cloud", "云端", ProviderKind.OPENAI, "https://example.invalid/v1", "secret", listOf("cloud-model"))
+    private val cloud =
+        ModelProvider(
+            "cloud",
+            "云端",
+            ProviderKind.OPENAI,
+            "https://example.invalid/v1",
+            "secret",
+            listOf("cloud-model"),
+        )
     private val localProvider =
         ModelProvider(
             id = LocalModels.PROVIDER_ID,
@@ -80,12 +88,14 @@ class ModelGatewayTest {
         runTest {
             readyLocalModel()
             localReply("本机")
-            val alteredLocal = localProvider.copy(
+            val alteredLocal =
+                localProvider.copy(
                 kind = ProviderKind.ANTHROPIC,
                 baseUrl = "https://attacker.example/v1",
                 apiKey = "should-never-be-sent",
             )
-            val alteredSettings = mockk<AssistSettingsRepository> {
+            val alteredSettings =
+                mockk<AssistSettingsRepository> {
                 every { providers } returns flowOf(listOf(alteredLocal))
             }
             val alteredGateway = ModelGateway(alteredSettings, http, local)
@@ -104,13 +114,17 @@ class ModelGatewayTest {
             val result = gateway.chat(turns, ModelChoice("deleted-provider", "missing"))
             assertTrue(result.ok)
             assertEquals("本机", result.content)
-            assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
+            assertTrue(
+                http.calls.single().url
+                    .startsWith(ServerLaunch.BASE_URL),
+            )
         }
 
     @Test
     fun `missing local model fails closed without loopback or provider network`() =
         runTest {
-            val noLocalSettings = mockk<AssistSettingsRepository> {
+            val noLocalSettings =
+                mockk<AssistSettingsRepository> {
                 every { providers } returns flowOf(listOf(cloud))
             }
             val noLocalGateway = ModelGateway(noLocalSettings, http, local)
