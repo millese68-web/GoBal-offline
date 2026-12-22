@@ -13,15 +13,17 @@ class TunnelManagerTest {
     @Test
     fun `start never creates an outbound tunnel`() =
         runTest {
-        manager.start(8080)
-        assertEquals(TunnelStatus.Disconnected, manager.tunnelStatus.value)
-    }
+            manager.start(8080)
+            assertEquals(TunnelStatus.Disconnected, manager.tunnelStatus.value)
+    
+        }
 
     @Test
     fun `stop keeps tunnel status disconnected`() =
         runTest {
-        manager.start(8080)
-        manager.stop()
-        assertEquals(TunnelStatus.Disconnected, manager.tunnelStatus.value)
-    }
+            manager.start(8080)
+            manager.stop()
+            assertEquals(TunnelStatus.Disconnected, manager.tunnelStatus.value)
+    
+        }
 }
