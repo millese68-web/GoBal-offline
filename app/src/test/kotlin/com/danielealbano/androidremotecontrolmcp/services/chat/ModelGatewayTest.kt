@@ -94,41 +94,35 @@ class ModelGatewayTest {
     private val turns = listOf(ChatMessage("system", "s"), ChatMessage("user", "hi"))
 
     @Test
-    fun `no choice means the phone's own provider through the loopback server`() =
+    fun `no choice resolves to the embedded local model and never uses loopback`() =
         runTest {
-            every { loopback.chat(any(), any()) } returns ChatApiResult(ok = true, content = "机上")
+            coEvery { local.wake("glm-edge-4b-chat") } returns null
+            every { local.spec(any()) } returns null
+            http.reply = HttpReply(200, """{"choices":[{"message":{"content":"本机模型"}}]}""")
             val result = gateway.chat(turns, ModelChoice.ON_DEVICE)
-            assertEquals("机上", result.content)
-            verify { loopback.chat(listOf("system" to "s", "user" to "hi"), any()) }
-            assertTrue(http.calls.isEmpty())
-        }
-
-    @Test
-    fun `a chosen provider is called with its key and model`() =
+            assertEquals("本机模型", result.content)
+            assertEquals("${ServerLaunch.BASE_URL}/chat/completions", http.calls.single().url)
+            verify(exactly = 0) { loopback.chat(any(), any()) }
+        }    @Test
+    fun `a cloud provider choice is ignored and local model is used`() =
         runTest {
-            http.reply = HttpReply(200, """{"choices":[{"message":{"content":"云端"}}]}""")
+            coEvery { local.wake("glm-edge-4b-chat") } returns null
+            every { local.spec(any()) } returns null
+            http.reply = HttpReply(200, """{"choices":[{"message":{"content":"本机"}}]}""")
             val result = gateway.chat(turns, ModelChoice("p1", "m2"))
-            assertEquals("云端", result.content)
-            val call = http.calls.single()
-            assertEquals("https://x.com/v1/chat/completions", call.url)
-            assertEquals("Bearer key", call.headers["Authorization"])
-            assertTrue(call.body.contains("\"model\":\"m2\""))
-        }
-
-    @Test
-    fun `a blank model falls back to the provider's first model`() =
+            assertEquals("本机", result.content)
+            assertEquals("${ServerLaunch.BASE_URL}/chat/completions", http.calls.single().url)
+            assertTrue(http.calls.single().headers["Authorization"] == null)
+        }    @Test
+    fun `a blank or cloud model selection resolves to the first installed local model`() =
         runTest {
+            coEvery { local.wake("glm-edge-4b-chat") } returns null
+            every { local.spec(any()) } returns null
             http.reply = HttpReply(200, """{"choices":[{"message":{"content":"ok"}}]}""")
             gateway.chat(turns, ModelChoice("p1", ""))
-            assertTrue(
-                http.calls
-                    .single()
-                    .body
-                    .contains("\"model\":\"m1\""),
-            )
-        }
-
-    @Test
+            assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
+            assertTrue(http.calls.single().body.contains("\\\"model\\\":\\\"glm-edge-4b-chat\\\""))
+        }    @Test
     fun `http errors become readable failures`() =
         runTest {
             http.reply = HttpReply(401, """{"error":{"message":"invalid api key"}}""")
@@ -138,110 +132,86 @@ class ModelGatewayTest {
         }
 
     @Test
-    fun `an unknown provider id falls back to the loopback path`() =
+    fun `an unknown provider id does not fall back to loopback or cloud`() =
         runTest {
-            every { loopback.chat(any(), any()) } returns ChatApiResult(ok = true, content = "机上")
-            assertEquals("机上", gateway.chat(turns, ModelChoice("gone", "m")).content)
-        }
-
-    @Test
-    fun `model listing goes through GET models and keeps only chat models`() =
+            coEvery { local.wake("glm-edge-4b-chat") } returns null
+            every { local.spec(any()) } returns null
+            http.reply = HttpReply(200, """{"choices":[{"message":{"content":"本机"}}]}""")
+            assertEquals("本机", gateway.chat(turns, ModelChoice("gone", "m")).content)
+            assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
+            verify(exactly = 0) { loopback.chat(any(), any()) }
+        }    @Test
+    fun `cloud model listing is rejected without network access`() =
         runTest {
-            http.reply = HttpReply(200, """{"data":[{"id":"z","context_length":8192},{"id":"a"},{"id":"a-tts"}]}""")
-            assertEquals(listOf(ModelInfo("a"), ModelInfo("z", 8192)), gateway.listModels(provider).getOrThrow())
-            assertEquals("https://x.com/v1/models", http.calls.single().url)
-        }
-
-    @Test
-    fun `a public model list is only read after the key-only endpoint accepts the key`() =
+            assertTrue(gateway.listModels(provider).isFailure)
+            assertTrue(http.calls.isEmpty())
+        }    @Test
+    fun `cloud provider key checks are disabled in offline build`() =
         runTest {
             val openRouter = provider.copy(baseUrl = "https://openrouter.ai/api/v1")
-            http.reply = HttpReply(401, "bad key")
             assertTrue(gateway.listModels(openRouter).isFailure)
-            assertEquals(listOf("https://openrouter.ai/api/v1/key"), http.calls.map { it.url })
-        }
-
-    @Test
-    fun `a key-only endpoint that no longer exists does not block the listing`() =
+            assertTrue(http.calls.isEmpty())
+        }    @Test
+    fun `provider listing never probes a cloud endpoint`() =
         runTest {
             val commandCode = provider.copy(baseUrl = "https://api.commandcode.ai/provider/v1")
-            http.reply = HttpReply(404, "gone")
             assertTrue(gateway.listModels(commandCode).isFailure)
-            assertEquals(
-                listOf("https://api.commandcode.ai/alpha/whoami", "https://api.commandcode.ai/provider/v1/models"),
-                http.calls.map { it.url },
-            )
-        }
-
-    @Test
-    fun `a service with a public model list is probed on its key-only endpoint`() =
+            assertTrue(http.calls.isEmpty())
+        }    @Test
+    fun `cloud provider probe is rejected without network access`() =
         runTest {
             val openRouter = provider.copy(baseUrl = "https://openrouter.ai/api/v1")
-            http.reply = HttpReply(401, "bad key")
             assertFalse(gateway.probe(openRouter))
-            assertEquals("https://openrouter.ai/api/v1/key", http.calls.last().url)
-        }
-
-    @Test
-    fun `chatStream hands deltas out as they arrive and returns the whole reply`() =
+            assertTrue(http.calls.isEmpty())
+        }    @Test
+    fun `chatStream hands local deltas out as they arrive and returns the whole reply`() =
         runTest {
+            coEvery { local.wake("glm-edge-4b-chat") } returns null
+            every { local.spec(any()) } returns null
             http.lines =
                 listOf(
-                    "data: {\"choices\":[{\"delta\":{\"content\":\"你\"}}]}",
+                    "data: {\\\"choices\\\":[{\\\"delta\\\":{\\\"content\\\":\\\"你\\\"}}]}",
                     "",
-                    "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}",
+                    "data: {\\\"choices\\\":[{\\\"delta\\\":{\\\"content\\\":\\\"好\\\"}}]}",
                     "data: [DONE]",
                 )
             val deltas = mutableListOf<String>()
             val result = gateway.chatStream(turns, ModelChoice("p1", "m1")) { deltas += it }
             assertEquals(listOf("你", "好"), deltas)
             assertEquals(ChatApiResult(ok = true, content = "你好"), result)
-            assertTrue(
-                http.calls
-                    .single()
-                    .body
-                    .startsWith("{\"stream\":true,"),
-            )
-        }
-
-    @Test
-    fun `chatStream keeps a reasoning model's thinking out of the reply and returns it separately`() =
+            assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
+        }    @Test
+    fun `chatStream keeps local reasoning out of the reply and returns it separately`() =
         runTest {
+            coEvery { local.wake("glm-edge-4b-chat") } returns null
+            every { local.spec(any()) } returns null
             http.lines =
                 listOf(
-                    "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"用户在打招呼\"}}]}",
-                    "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}",
+                    "data: {\\\"choices\\\":[{\\\"delta\\\":{\\\"reasoning_content\\\":\\\"用户在打招呼\\\"}}]}",
+                    "data: {\\\"choices\\\":[{\\\"delta\\\":{\\\"content\\\":\\\"你好\\\"}}]}",
                     "data: [DONE]",
                 )
             val deltas = mutableListOf<String>()
             val result = gateway.chatStream(turns, ModelChoice("p1", "m1")) { deltas += it }
             assertEquals(listOf("你好"), deltas)
             assertEquals(ChatApiResult(ok = true, content = "你好", reasoning = "用户在打招呼"), result)
-        }
-
-    @Test
-    fun `chatStream on the device path emits the whole reply once`() =
+            assertTrue(http.calls.single().url.startsWith(ServerLaunch.BASE_URL))
+        }    @Test
+    fun `chatStream on the local model emits the whole reply once`() =
         runTest {
-            every { loopback.chat(any(), any()) } returns ChatApiResult(ok = true, content = "机上")
+            coEvery { local.wake("glm-edge-4b-chat") } returns null
+            every { local.spec(any()) } returns null
+            http.reply = HttpReply(200, """{"choices":[{"message":{"content":"本机"}}]}""")
             val deltas = mutableListOf<String>()
             gateway.chatStream(turns, ModelChoice.ON_DEVICE) { deltas += it }
-            assertEquals(listOf("机上"), deltas)
-        }
-
-    @Test
-    fun `probe is happy with a model listing, falls back to a chat when the endpoint is missing`() =
+            assertEquals(listOf("本机"), deltas)
+            verify(exactly = 0) { loopback.chat(any(), any()) }
+        }    @Test
+    fun `cloud provider is never probed in offline mode`() =
         runTest {
-            http.reply = HttpReply(200, """{"data":[]}""")
-            assertTrue(gateway.probe(provider))
-            http.reply = HttpReply(401, """{"error":{"message":"bad key"}}""")
             assertFalse(gateway.probe(provider))
-            val chat = HttpReply(200, """{"choices":[{"message":{"content":"hi"}}]}""")
-            http.replies = ArrayDeque(listOf(HttpReply(404, "no"), chat))
-            assertTrue(gateway.probe(provider))
-            assertEquals("https://x.com/v1/chat/completions", http.calls.last().url)
-        }
-
-    private class FakeHttp : ProviderHttp {
+            assertTrue(http.calls.isEmpty())
+        }    private class FakeHttp : ProviderHttp {
         data class Call(
             val url: String,
             val headers: Map<String, String>,
