@@ -219,18 +219,9 @@ class RemoteComputers
             disconnect(id)
         }
 
-        /** The live session with the computer [id], connecting if need be; null when it is not bound. */
-        fun session(id: String): AgentSession? {
-            load()
-            val computer = _computers.value.firstOrNull { it.id == id }
-            val backend = computer?.let { backends[it.backend] } ?: return null
-            val live =
-                sessions.computeIfAbsent(id) {
-                    val job = SupervisorJob(scope.coroutineContext[Job])
-                    backend.connect(computer, CoroutineScope(scope.coroutineContext + job)) to job
-                }
-            return live.first
-        }
+        /** Remote computer sessions are disabled in this offline-only build. */
+        @Suppress("UNUSED_PARAMETER")
+        fun session(id: String): AgentSession? = null
 
         /** The raw conversation with the computer [id], for the feature clients; null when not bound. */
         fun rpc(id: String): PaseoRpc? = (session(id) as? PaseoSession)?.rpc
