@@ -202,3 +202,8 @@ python scripts/fetch_sherpa_onnx.py   # 下载并校验固定版本的语音运�
 Build with JDK 17: `git clone --recurse-submodules https://github.com/4ward2/GoBal.git`, run `python scripts/fetch_sherpa_onnx.py`, then `./gradlew assembleDebug`. Requires Android 10+.
 
 GoBal is MIT-licensed. Its MCP server and accessibility foundation are derived from [Android Remote Control MCP](https://github.com/danielealbano/android-remote-control-mcp) by Daniele Salvatore Albano (MIT); that copyright notice is kept in LICENSE.md.
+
+
+## Offline read-only fork status
+
+This branch is a security-hardening work in progress, not a feature-complete GoBal release. In this profile, assistant inference is forced through the embedded local llama.cpp endpoint; remote model providers, paired-computer sessions, network MCP, tunnels, and event channels are disabled. The phone agent is restricted to app launch, screen reading, scrolling, Back/Home, and wait operations. It cannot tap controls, type, accept orders, submit forms, send messages, or pay. A local GGUF model must be installed on the device. Build and runtime behavior remain unverified until CI and on-device testing pass; do not treat this branch as production-ready.
